@@ -166,7 +166,8 @@ impl TetherKit {
         )
     }
 
-    #[cfg(test)]
+    // Its tests unpack the app, which only happens on a Unix system.
+    #[cfg(all(test, unix))]
     fn with_download(mut self, url: &str, sha256: &str) -> TetherKit {
         self.url = url.to_string();
         self.sha256 = sha256.to_string();
@@ -421,6 +422,7 @@ mod tests {
 
     use super::*;
     use std::io::Write;
+    #[cfg(unix)]
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const PLIST: &str = "<plist><dict><key>CFBundleIdentifier</key><string>com.tetherkit.app</string></dict></plist>";
@@ -454,11 +456,13 @@ mod tests {
         z.finish().unwrap();
     }
 
+    #[cfg(unix)]
     fn hex(b: [u8; 32]) -> String {
         b.iter().map(|x| format!("{x:02x}")).collect()
     }
 
     /// A fake download of `file` that counts how often it's asked.
+    #[cfg(unix)]
     fn serve(file: PathBuf, count: Arc<AtomicUsize>) -> Fetch {
         Arc::new(move |job: FetchJob| {
             let (file, count) = (file.clone(), count.clone());
