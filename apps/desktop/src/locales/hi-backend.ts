@@ -590,11 +590,18 @@ export const hiBackend: Readonly<Record<string, string>> = {
   "Couldn't start the phone page ({e}).": 'फ़ोन पेज शुरू नहीं हो सका ({e})।',
   'Only files can be offered for now.': 'अभी सिर्फ़ फ़ाइलें ही दी जा सकती हैं।',
   'Zip the folder and offer the zip.': 'फ़ोल्डर को zip करके zip दें।',
-  "There's no text to offer.": 'देने के लिए कोई टेक्स्ट नहीं है।',
+  "There's no text to send.": 'भेजने के लिए कोई टेक्स्ट नहीं है।',
   'Type some, or copy some first.': 'पहले कुछ लिखें या कॉपी करें।',
   "That's more text than can go this way (64 KB).":
     'इस तरीके से इतना टेक्स्ट नहीं जा सकता (64 KB)।',
   'Save it to a file and offer the file instead.': 'इसे फ़ाइल में सेव करें और फ़ाइल दें।',
+  "That phone isn't connected anymore.": 'वह फ़ोन अब जुड़ा नहीं है।',
+  'No phone is connected.': 'कोई फ़ोन जुड़ा नहीं है।',
+  'Open the page on the phone again, or scan the code.':
+    'फ़ोन पर पेज फिर से खोलें, या कोड स्कैन करें।',
+  "That name can't be used.": 'यह नाम इस्तेमाल नहीं हो सकता।',
+  'Type a name with letters or numbers.': 'अक्षरों या अंकों वाला नाम लिखें।',
+  'Save it to a file and send the file instead.': 'इसे फ़ाइल में सेव करें और फ़ाइल भेजें।',
   'The phone page is off.': 'फ़ोन पेज बंद है।',
   'Turn it on and scan the code with the phone first.':
     'पहले इसे चालू करें और फ़ोन से कोड स्कैन करें।',

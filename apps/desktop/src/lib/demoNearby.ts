@@ -4,7 +4,9 @@
 //   nearby=request  someone asks to send a file a moment after Nearby starts
 //   nearby=decline  devices decline what you send
 //   nearby=empty    nobody else is on the network
-import type { DeviceView, NearbyTransfer, NearbyView, UiError, UiEvent } from './types'
+//   nearby=one      one computer on the network
+//   nearby=phones   phones scan the code: two here, one that left
+import type { DeviceView, NearbyTransfer, NearbyView, PhoneDevice, UiError, UiEvent } from './types'
 import type { FileDrop } from './backend'
 
 const MB = 1024 * 1024
@@ -57,6 +59,7 @@ export function createDemoNearby(params: URLSearchParams, emit: () => (e: UiEven
             fuselane: false,
           },
         ]
+  if (mode === 'one') devices.splice(1)
   const view: NearbyView = {
     on: false,
     me: "Arsh's MacBook Pro",
@@ -77,7 +80,16 @@ export function createDemoNearby(params: URLSearchParams, emit: () => (e: UiEven
   let next = 1
   let seq = 1
   /** The fields every transfer carries that only batches fill in. */
-  const plain = () => ({ seq: seq++, batch: null, batchIndex: 0, batchFiles: 0, batchBytes: 0 })
+  const plain = () => ({
+    seq: seq++,
+    batch: null,
+    batchIndex: 0,
+    batchFiles: 0,
+    batchBytes: 0,
+    peer: null as string | null,
+    group: null as string | null,
+    at: Date.now(),
+  })
   const clone = (): NearbyView => structuredClone(view)
   const send = () => {
     view.everyoneFor =
@@ -96,6 +108,66 @@ export function createDemoNearby(params: URLSearchParams, emit: () => (e: UiEven
       }
       send()
     }, 200)
+  }
+
+  let link = 1
+  /** How many sends to phones to refuse (a test hook). */
+  let refuse = 0
+  const url = () => `http://192.168.1.24:7380/p/7f3c9a${link}`
+  const phones = (): PhoneDevice[] => [
+    { id: 'ph-1', name: "Arsh's iPhone", kind: 'phone', model: 'iPhone', left: null, maybe: null },
+    {
+      id: 'ph-2',
+      name: 'Android phone',
+      kind: 'phone',
+      model: 'Android phone',
+      left: null,
+      maybe: null,
+    },
+    { id: 'ph-3', name: "Kabir's iPad", kind: 'tablet', model: 'iPad', left: 340, maybe: null },
+  ]
+  const gone = () =>
+    err(
+      'phone-gone',
+      "That phone isn't connected anymore.",
+      'Open the page on the phone again, or scan the code.',
+    )
+  function targets(to: string | null): PhoneDevice[] {
+    if (!view.phone)
+      throw err(
+        'nearby-phone',
+        'The phone page is off.',
+        'Turn it on and scan the code with the phone first.',
+      )
+    if (refuse > 0) {
+      refuse--
+      throw gone()
+    }
+    const all = view.phone.phones.filter((p) => p.left === null && (to === null || p.id === to))
+    if (!all.length && to !== null) throw gone()
+    if (!all.length)
+      throw err(
+        'phone-gone',
+        'No phone is connected.',
+        'Open the page on the phone again, or scan the code.',
+      )
+    return all
+  }
+  function phoneText(id: string, text: string) {
+    view.transfers.unshift({
+      id: `text-in-${next++}`,
+      direction: 'in',
+      ...plain(),
+      peer: id,
+      device: view.phone?.phones.find((p) => p.id === id)?.name ?? 'A phone (browser)',
+      name: text.split('\n')[0]!.slice(0, 80),
+      size: text.length,
+      done: text.length,
+      state: 'done',
+      error: null,
+      path: null,
+      text,
+    })
   }
 
   const methods = {
@@ -156,13 +228,14 @@ export function createDemoNearby(params: URLSearchParams, emit: () => (e: UiEven
         id: `out-${next++}`,
         direction: 'out',
         ...plain(),
+        peer: d.fingerprint,
         device: d.alias,
         name: paths.length === 1 ? (paths[0]?.split('/').pop() ?? '') : `${paths.length} files`,
         size: 2.4 * 1024 * MB,
         done: 0,
         state: 'asking',
         error: null,
-        path: null,
+        path: paths.length === 1 ? (paths[0] ?? null) : null,
         text: null,
       }
       view.transfers.unshift(t)
@@ -218,12 +291,18 @@ export function createDemoNearby(params: URLSearchParams, emit: () => (e: UiEven
       const d = devices.find((x) => x.fingerprint === fingerprint)
       if (!d) throw err('nearby-gone', "That device isn't on the network anymore.", null)
       const body = text ?? 'https://releases.example.org/26.04/ubuntu-26.04-desktop-amd64.iso'
+      // Tests: a message that fails a moment later.
+      if (body.startsWith('fail:')) {
+        await new Promise((r) => setTimeout(r, 600))
+        throw err('nearby-gone', "That device isn't on the network anymore.", null)
+      }
       if (!body.trim())
         throw err('nothing-to-send', "There's no text to send. Copy something first.", null)
       view.transfers.unshift({
         id: `text-${next++}`,
         direction: 'out',
         ...plain(),
+        peer: d.fingerprint,
         device: d.alias,
         name: body.split('\n')[0]!.slice(0, 80),
         size: body.length,
@@ -245,6 +324,7 @@ export function createDemoNearby(params: URLSearchParams, emit: () => (e: UiEven
           id: `text-in-${next++}`,
           direction: 'in',
           ...plain(),
+          peer: devices.find((x) => x.alias === r.alias)?.fingerprint ?? null,
           device: r.alias,
           name: r.text.split('\n')[0]!.slice(0, 80),
           size: r.text.length,
@@ -264,6 +344,7 @@ export function createDemoNearby(params: URLSearchParams, emit: () => (e: UiEven
           id: `in-${next++}`,
           direction: 'in',
           ...plain(),
+          peer: devices.find((x) => x.alias === r.alias)?.fingerprint ?? null,
           device: r.alias,
           name: r.files.length === 1 ? (r.files[0] ?? '') : `${r.files.length} files`,
           size: r.total,
@@ -302,6 +383,11 @@ export function createDemoNearby(params: URLSearchParams, emit: () => (e: UiEven
       return clone()
     },
     nearbyReveal: async () => {},
+    nearbyView: async (id: string) => {
+      ;(window as unknown as { __demoViewed?: string }).__demoViewed = id
+    },
+    nearbyFileUrl: (id: string) =>
+      `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40"><rect width="64" height="40" fill="hsl(${(id.length * 47 + id.charCodeAt(id.length - 1) * 31) % 360} 45% 55%)"/></svg>`)}`,
     onFileDrop: (cb: (e: FileDrop) => void) => {
       // Tests stand in for the OS dragging files over the window.
       drops.add(cb)
@@ -317,51 +403,197 @@ export function createDemoNearby(params: URLSearchParams, emit: () => (e: UiEven
         view.transfers.push({
           id: `${id}-${i}`,
           direction: 'in',
-          device: 'A phone (browser)',
+          device: view.phone?.phones.find((p) => p.id === 'ph-1')?.name ?? 'A phone (browser)',
           name: `IMG_${String(i + 1).padStart(4, '0')}.jpg`,
           size: mb * MB,
           done: i < n / 2 ? mb * MB : 0,
           state: i < n / 2 ? 'done' : 'receiving',
           error: null,
-          path: null,
+          path: i < n / 2 ? `/Users/demo/Downloads/IMG_${i + 1}.jpg` : null,
           text: null,
           seq: start + i,
           batch: id,
           batchIndex: i,
           batchFiles: n,
           batchBytes: n * mb * MB,
+          peer: 'ph-1',
+          group: null,
+          at: Date.now(),
         })
       seq = start + n
       send()
     },
     nearbyPhone: async (on: boolean) => {
+      if (on && view.phone) return clone()
+      link = 1
       view.phone = on
-        ? { url: 'http://192.168.1.24:7380/p/7f3c9a', qr: DEMO_QR, offers: [], text: null }
+        ? { url: url(), qr: DEMO_QR, phones: mode === 'phones' ? phones() : [] }
         : null
+      if (!on)
+        for (const t of view.transfers)
+          if (t.peer?.startsWith('ph-') && t.state === 'asking') t.state = 'cancelled'
+      if (on && mode === 'phones') {
+        phoneText('ph-1', 'Which file is the final one?')
+        phoneText('ph-1', 'https://maps.example.org/meet-here?at=6pm')
+      }
       send()
       return clone()
     },
-    nearbyPhoneOffer: async (add: string[], remove: string | null) => {
-      if (!view.phone) throw err('nearby-phone', 'The phone page is off.', null)
-      if (remove) view.phone.offers = view.phone.offers.filter((o) => o.id !== remove)
-      for (const p of add)
-        view.phone.offers.push({
-          id: `o${next++}`,
-          name: p.split('/').pop() ?? p,
-          size: 212 * 1024,
+    nearbyPhoneSend: async (to: string | null, paths: string[]) => {
+      if (!paths.length) throw err('send-missing', 'Pick at least one file to send.', null)
+      const all = targets(to)
+      for (const p of paths) {
+        const group = to === null ? `all-${next++}` : null
+        for (const x of all) {
+          const row: NearbyTransfer = {
+            id: `offer-${next++}`,
+            direction: 'out',
+            ...plain(),
+            peer: x.id,
+            group,
+            device: x.name,
+            name: p.split('/').pop() ?? p,
+            size: 212 * 1024,
+            done: 0,
+            state: 'asking',
+            error: null,
+            path: p,
+            text: null,
+          }
+          view.transfers.unshift(row)
+          // The first phone saves what it's sent.
+          if (x.id === 'ph-1')
+            setTimeout(() => {
+              if (row.state !== 'asking') return
+              row.state = 'done'
+              row.done = row.size
+              send()
+            }, 900)
+        }
+      }
+      send()
+      return clone()
+    },
+    nearbyPhoneText: async (to: string | null, text: string) => {
+      const all = targets(to)
+      if (!text.trim())
+        throw err('send-text-empty', "There's no text to send.", 'Type some, or copy some first.')
+      const group = to === null ? `all-${next++}` : null
+      for (const x of all)
+        view.transfers.unshift({
+          id: `say-${next++}`,
+          direction: 'out',
+          ...plain(),
+          peer: x.id,
+          group,
+          device: x.name,
+          name: text.split('\n')[0]!.slice(0, 80),
+          size: text.length,
+          done: text.length,
+          state: 'done',
+          error: null,
+          path: null,
+          text,
         })
       send()
       return clone()
     },
-    nearbyPhoneText: async (text: string | null, clear: boolean) => {
-      if (!view.phone) throw err('nearby-phone', 'The phone page is off.', null)
-      const t = clear ? null : (text ?? 'https://fuselane.app/faq/')
-      if (t !== null && !t.trim())
-        throw err('send-text-empty', "There's no text to offer.", 'Type some, or copy some first.')
-      view.phone.text = t
+    nearbyPhoneRename: async (id: string, name: string) => {
+      const x = view.phone?.phones.find((p) => p.id === id)
+      if (!x) throw gone()
+      if (!name.trim())
+        throw err('phone-name', "That name can't be used.", 'Type a name with letters or numbers.')
+      x.name = name.trim()
+      for (const t of view.transfers) if (t.peer === id) t.device = x.name
       send()
       return clone()
     },
+    nearbyPhoneSame: async (id: string, old: string, same: boolean) => {
+      const x = view.phone?.phones.find((p) => p.id === id)
+      const o = view.phone?.phones.find((p) => p.id === old)
+      if (!x || !o || x.maybe !== old) throw gone()
+      x.maybe = null
+      if (same && view.phone) {
+        x.name = o.name
+        view.phone.phones = view.phone.phones.filter((p) => p.id !== old)
+        for (const t of view.transfers)
+          if (t.peer === old) Object.assign(t, { peer: id, device: x.name })
+      }
+      send()
+      return clone()
+    },
+    nearbyPhoneRemove: async (id: string) => {
+      if (!view.phone?.phones.some((p) => p.id === id)) throw gone()
+      view.phone.phones = view.phone.phones.filter((p) => p.id !== id)
+      link++
+      view.phone.url = url()
+      for (const t of view.transfers)
+        if (t.peer === id && t.state === 'asking') t.state = 'cancelled'
+      send()
+      return clone()
+    },
+  }
+  /** Test hook: a phone sends text. */
+  ;(window as unknown as { __demoPhoneText?: unknown }).__demoPhoneText = (
+    id: string,
+    x: string,
+  ) => {
+    phoneText(id, x)
+    send()
+  }
+  ;(window as unknown as { __demoPhoneRefuse?: unknown }).__demoPhoneRefuse = (n: number) => {
+    refuse = n
+  }
+  /** Test hook: a new phone scans the code. */
+  ;(window as unknown as { __demoPhoneJoins?: unknown }).__demoPhoneJoins = (id: string) => {
+    view.phone?.phones.push({
+      id,
+      name: 'iPhone',
+      kind: 'phone',
+      model: 'iPhone',
+      left: null,
+      maybe: null,
+    })
+    send()
+  }
+  /** Test hook: files arrived from STUDIO-PC. */
+  ;(window as unknown as { __demoReceived?: unknown }).__demoReceived = (names: string[]) => {
+    const ids: Record<string, string> = {}
+    ;(window as unknown as { __demoIds?: unknown }).__demoIds = ids
+    for (const name of names)
+      view.transfers.unshift({
+        id: (ids[name] = `got-${next++}`),
+        direction: 'in',
+        ...plain(),
+        peer: 'B2',
+        device: 'STUDIO-PC',
+        name,
+        size: 120 * 1024,
+        done: 120 * 1024,
+        state: 'done',
+        error: null,
+        path: `/Users/demo/Downloads/${name}`,
+        text: null,
+      })
+    send()
+  }
+  /** Test hook: a phone may be one that left. */
+  ;(window as unknown as { __demoPhoneMaybe?: unknown }).__demoPhoneMaybe = (
+    id: string,
+    old: string,
+  ) => {
+    const x = view.phone?.phones.find((p) => p.id === id)
+    if (x) x.maybe = old
+    send()
+  }
+  /** Test hook: a phone leaves (seconds ago) or comes back (null). */
+  ;(window as unknown as { __demoPhoneLeft?: unknown }).__demoPhoneLeft = (
+    id: string,
+    left: number | null,
+  ) => {
+    const x = view.phone?.phones.find((p) => p.id === id)
+    if (x) x.left = left
+    send()
   }
   ;(window as unknown as { __demoPhoneBatch?: unknown }).__demoPhoneBatch = methods.phoneBatch
   return { methods, send }

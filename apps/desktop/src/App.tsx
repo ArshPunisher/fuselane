@@ -7,6 +7,7 @@ import {
   Plus,
   PuzzlePiece,
   ShareNetwork,
+  SidebarSimple,
 } from '@phosphor-icons/react'
 import { useApp, type View } from './lib/store'
 import { TransferList } from './components/TransferList'
@@ -98,11 +99,34 @@ function NewButton({ iconOnly = false }: { iconOnly?: boolean }) {
   )
 }
 
-function Brand() {
+/** Closes or opens the sidebar (wide windows). */
+function NavToggle({ open }: { open: boolean }) {
+  const toggle = useApp((s) => s.toggleNav)
+  const label = open ? t('Close the sidebar') : t('Open the sidebar')
+  return (
+    <button
+      className="icon-btn"
+      aria-expanded={open}
+      aria-label={label}
+      title={label}
+      onClick={toggle}
+    >
+      <SidebarSimple size={18} aria-hidden />
+    </button>
+  )
+}
+
+function Brand({ onClick }: { onClick?: () => void }) {
   const demo = useApp((s) => s.backend?.demo)
   return (
     <div className="brand">
-      <Wordmark />
+      {onClick ? (
+        <button className="brand-btn" title={t('Close the sidebar')} onClick={onClick}>
+          <Wordmark />
+        </button>
+      ) : (
+        <Wordmark />
+      )}
       {demo && (
         <span className="chip" title={t('Running in a browser: these transfers are simulated.')}>
           {t('Demo data')}
@@ -159,6 +183,8 @@ export function App() {
   const view = useApp((s) => s.view)
   const setAdding = useApp((s) => s.setAdding)
   const layout = useLayout()
+  const navOpen = useApp((s) => (s.view === 'send' ? s.sendNavOpen : s.navOpen))
+  const toggleNav = useApp((s) => s.toggleNav)
   // Every component below re-renders when the language changes, so t() reads the new one.
   useLocale()
 
@@ -317,13 +343,37 @@ export function App() {
   )
 
   return (
-    <div className="app" data-layout={layout}>
+    <div
+      className="app"
+      data-layout={layout}
+      data-nav={layout === 'wide' && !navOpen ? 'closed' : undefined}
+    >
       <a className="skip" href="#main">
         {t('Skip to content')}
       </a>
-      {layout === 'wide' && (
+      {layout === 'wide' && !navOpen && (
+        <aside className="rail">
+          <button
+            className="rail-mark"
+            aria-label={t('Open the sidebar')}
+            title={t('Open the sidebar')}
+            onClick={toggleNav}
+          >
+            <Wordmark short />
+          </button>
+          <NewButton iconOnly />
+          <Nav kind="rail" />
+          <div className="rail-end">
+            <NavToggle open={false} />
+          </div>
+        </aside>
+      )}
+      {layout === 'wide' && navOpen && (
         <aside className="sidebar">
-          <Brand />
+          <div className="sidebar-top">
+            <Brand onClick={toggleNav} />
+            <NavToggle open />
+          </div>
           <NewButton />
           <Nav kind="sidebar" />
           <div className="sidebar-nets">

@@ -1552,7 +1552,7 @@ test.describe('Fuse Send', () => {
   }) => {
     await page.goto('/?empty=1&speed=4')
     await openSend(page)
-    await page.getByRole('button', { name: /Choose a file to send/ }).click()
+    await page.getByRole('button', { name: /Choose or drop a file/ }).click()
     const list = page.getByRole('list', { name: "Files you're sending" })
     await expect(list).toContainText('Holiday video.mov')
     const link = list.getByLabel('Link for Holiday video.mov')
@@ -1584,7 +1584,7 @@ test.describe('Fuse Send', () => {
   test('cancelling the file picker does nothing', async ({ page }) => {
     await page.goto('/?empty=1&pick=cancel')
     await openSend(page)
-    await page.getByRole('button', { name: /Choose a file to send/ }).click()
+    await page.getByRole('button', { name: /Choose or drop a file/ }).click()
     await expect(page.getByRole('list', { name: "Files you're sending" })).toHaveCount(0)
   })
 
@@ -1606,10 +1606,84 @@ test.describe('Fuse Send', () => {
     const list = page.getByRole('list', { name: "Files you're receiving" })
     await expect(list).toContainText('Arrived and checked', { timeout: 10_000 })
     await expect(list).toContainText('Holiday video.mov')
-    await list.getByRole('button', { name: 'Show' }).click()
+    await list.getByRole('button', { name: 'View Holiday video.mov' }).click()
+    expect(
+      await page.evaluate(() => (window as unknown as { __demoViewed?: string }).__demoViewed),
+    ).toBe('recv1')
+    await list.getByRole('button', { name: 'Show Holiday video.mov in its folder' }).click()
     await list.getByRole('button', { name: 'Remove Holiday video.mov from the list' }).click()
     await expect(list).toHaveCount(0)
   })
+
+  test('files dropped anywhere on the page are shared, not .torrent files', async ({ page }) => {
+    await page.goto('/?empty=1')
+    await openSend(page)
+    const drop = (type: string, paths: string[]) =>
+      page.evaluate(
+        ([type, paths]) =>
+          (
+            window as unknown as {
+              __demoFileDrop: (e: { type: string; paths: string[]; x: number; y: number }) => void
+            }
+          ).__demoFileDrop({ type: type as string, paths: paths as string[], x: 300, y: 500 }),
+        [type, paths] as const,
+      )
+    const bar = page.locator('.link-bar')
+    await drop('over', ['/Users/demo/a.mov', '/Users/demo/b.pdf', '/Users/demo/c.torrent'])
+    await expect(bar).toHaveAttribute('data-over', 'true')
+    await drop('leave', [])
+    await expect(bar).not.toHaveAttribute('data-over', 'true')
+    await drop('drop', ['/Users/demo/a.mov', '/Users/demo/b.pdf', '/Users/demo/c.torrent'])
+    await page.keyboard.press('Escape') // the torrent's own dialog
+    const list = page.getByRole('list', { name: "Files you're sending" })
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await expect(list).toContainText('a.mov')
+    await expect(list).toContainText('b.pdf')
+    // A folder is refused with a reason, and nothing is added.
+    await drop('drop', ['/Users/demo/folder'])
+    await expect(page.getByText('Only single files can be sent for now.')).toBeVisible()
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+  })
+
+  test('the (i) explains links, and the header keeps its place', async ({ page }) => {
+    await page.goto('/?empty=1')
+    await openSend(page)
+    await page.getByRole('button', { name: 'How links work' }).click()
+    const dialog = page.getByRole('dialog', { name: 'How links work' })
+    await expect(dialog).toContainText('No upload, no account, no size limit')
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText('No upload, no account')).toBeHidden()
+  })
+
+  for (const [w, h] of [
+    [360, 560],
+    [375, 700],
+    [800, 700],
+    [1180, 760],
+    [2000, 1200],
+  ] as const)
+    test(`the Link page fits ${w} by ${h}`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h })
+      await page.goto('/?empty=1&sends=1')
+      await openSend(page)
+      await page.getByLabel('Link someone sent you').fill('nope')
+      await page.getByRole('button', { name: 'Receive', exact: true }).click()
+      await expect(page.getByRole('alert')).toBeVisible()
+      await page.waitForTimeout(400)
+      const over = await page.evaluate(() => {
+        const m = document.querySelector('#main')!
+        const right = m.getBoundingClientRect().right
+        return [...m.querySelectorAll('.link *')].filter(
+          (e) => e.getBoundingClientRect().right > right + 1,
+        ).length
+      })
+      expect(over).toBe(0)
+      const main = (await page.locator('#main').boundingBox())!
+      const bar = (await page.locator('.link-bar').boundingBox())!
+      expect(main.x + main.width - (bar.x + bar.width)).toBeLessThanOrEqual(18)
+      await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible()
+    })
 
   test('an offline sender is explained', async ({ page }) => {
     await page.goto('/?empty=1&speed=6')
@@ -1854,6 +1928,24 @@ test.describe('Nearby', () => {
     )
   }
 
+  const panel = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
+  const recent = (page: Page) => page.getByRole('region', { name: 'Activity' })
+  async function openPeer(page: Page, name: string) {
+    await page
+      .locator('.radar')
+      .getByRole('button', { name: `Open ${name}` })
+      .click()
+    await expect(panel(page, name)).toBeVisible()
+    return panel(page, name)
+  }
+  /** Sends a file to a device from its Files side. */
+  async function sendFile(page: Page, name: string) {
+    const p = await openPeer(page, name)
+    await p.getByRole('tab', { name: 'Files' }).click()
+    await p.getByRole('button', { name: 'Send files' }).click()
+    return p
+  }
+
   test('devices sit around this computer, and sending shows a beam, progress, then Done', async ({
     page,
   }) => {
@@ -1861,15 +1953,13 @@ test.describe('Nearby', () => {
     const radar = page.locator('.radar')
     await expect(radar.locator('.radar-me')).toContainText("Arsh's MacBook Pro")
     await expect(radar.locator('.radar-node')).toHaveCount(4)
-    await expect(radar.getByRole('button', { name: 'Send files to Pixel 9' })).toContainText(
-      'via LocalSend',
-    )
-    await radar.getByRole('button', { name: "Send files to Maya's MacBook Air" }).click()
+    await expect(radar.getByRole('button', { name: 'Open Pixel 9' })).toContainText('via LocalSend')
+    await sendFile(page, "Maya's MacBook Air")
     await expect(radar.locator('.beam')).toHaveCount(1)
-    const row = page.getByRole('complementary', { name: 'Activity' }).locator('.activity').first()
+    const row = recent(page).locator('.activity').first()
     await expect(row).toContainText("To Maya's MacBook Air")
     await expect(row).toHaveAttribute('data-state', 'done', { timeout: 10_000 })
-    await expect(row.locator('.done-check')).toBeVisible()
+    await expect(row.getByRole('button', { name: 'View Holiday video.mov' })).toBeVisible()
     await expect(radar.locator('.beam')).toHaveCount(0)
   })
 
@@ -1886,7 +1976,7 @@ test.describe('Nearby', () => {
         [id, n] as const,
       )
     await batch('first', 451)
-    const list = page.getByRole('complementary', { name: 'Activity' }).locator('.activity')
+    const list = recent(page).locator('.activity')
     await expect(list).toHaveCount(1)
     const tile = list.first()
     await expect(tile).toContainText('Receiving 226 of 451 files')
@@ -1909,7 +1999,7 @@ test.describe('Nearby', () => {
 
   test('files dropped on a device lift it, then go to it', async ({ page }) => {
     await openNearby(page)
-    const ravi = page.getByRole('button', { name: "Send files to Ravi's ThinkPad" })
+    const ravi = page.getByRole('button', { name: "Open Ravi's ThinkPad" })
     await ravi.scrollIntoViewIfNeeded()
     await page.waitForTimeout(700) // devices finish springing in
     const box = (await ravi.boundingBox())!
@@ -1933,25 +2023,24 @@ test.describe('Nearby', () => {
 
   test('a decline is reported', async ({ page }) => {
     await openNearby(page, '&nearby=decline')
-    await page.getByRole('button', { name: "Send files to Ravi's ThinkPad" }).click()
-    await expect(page.locator('.activity').first()).toContainText('Waiting')
-    await expect(page.locator('.activity').first()).toContainText('They declined')
+    const p = await sendFile(page, "Ravi's ThinkPad")
+    await expect(p.locator('.activity').first()).toContainText('Waiting')
+    await expect(p.locator('.activity').first()).toContainText('They declined')
   })
 
   test('who can see this computer: trusted only by default, everyone for 10 minutes', async ({
     page,
   }) => {
     await openNearby(page)
-    const vis = page.getByRole('radiogroup', { name: 'Who can see this computer' })
-    await expect(vis.getByRole('radio', { name: 'Trusted only' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
-    await vis.getByRole('radio', { name: 'Everyone, 10 min' }).click()
-    await expect(page.locator('.visibility')).toContainText(/for (10:00|9:5\d) more/)
-    await expect(page.locator('.vis-ic .ring-fill')).toBeVisible()
-    await vis.getByRole('radio', { name: 'Trusted only' }).click()
-    await expect(page.locator('.visibility')).toContainText('Only devices you trust')
+    const vis = page.getByRole('button', { name: /Everyone can see this computer/ })
+    await expect(vis).toHaveAttribute('aria-pressed', 'false')
+    await expect(vis).toContainText('Trusted only')
+    await vis.click()
+    await expect(vis).toHaveAttribute('aria-pressed', 'true')
+    await expect(vis).toContainText(/Everyone(10:00|9:5\d)/)
+    await expect(vis.locator('.ring-fill')).toBeVisible()
+    await vis.click()
+    await expect(vis).toContainText('Trusted only')
   })
 
   test('an incoming file asks, can be trusted, and a device can be forgotten', async ({ page }) => {
@@ -1964,6 +2053,7 @@ test.describe('Nearby', () => {
     await ask.getByRole('button', { name: 'Accept' }).click()
     await expect(ask).toBeHidden()
     await expect(page.locator('.activity').first()).toContainText('From Ravi')
+    await page.getByText('Trusted devices and folders').click()
     const trusted = page.locator('.trusted')
     await expect(trusted).toContainText("Ravi's ThinkPad")
     await trusted.getByRole('button', { name: "Forget Ravi's ThinkPad" }).click()
@@ -1985,21 +2075,20 @@ test.describe('Nearby', () => {
     const ask = page.getByRole('dialog', { name: /wants to send you text/ })
     await expect(ask).toContainText('ssh studio@192.168.1.9')
     await ask.getByRole('button', { name: 'Accept' }).click()
-    const got = page.locator('.activity[data-dir="in"]').first()
-    await expect(got).toContainText('ssh studio@192.168.1.9')
-    await expect(got.getByRole('button', { name: /Copy text from STUDIO-PC/ })).toBeVisible()
-    const card = page.getByRole('region', { name: 'Send text' })
-    await card.getByLabel('Text to send').fill('hello from the laptop')
-    await card.getByLabel('Send to').selectOption({ label: 'STUDIO-PC' })
-    await card.getByRole('button', { name: 'Send', exact: true }).click()
-    await expect(page.locator('.activity[data-dir="out"]').first()).toContainText(
-      'hello from the laptop',
-    )
-    await expect(card.getByRole('button', { name: 'Send what I copied' })).toBeVisible()
+    const p = await openPeer(page, 'STUDIO-PC')
+    await expect(p.getByRole('log')).toContainText('ssh studio@192.168.1.9')
+    await expect(p.getByRole('button', { name: 'Copy', exact: true })).toBeVisible()
+    await p.getByRole('textbox', { name: 'Message' }).fill('hello from the laptop')
+    await p.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(p.locator('.msg[data-dir="out"]')).toContainText('hello from the laptop')
+    await expect(p.getByRole('textbox', { name: 'Message' })).toHaveValue('')
+    // Chat stays in the chat.
+    await expect(recent(page).locator('.activity')).toHaveCount(0)
   })
 
   test('a folder can be kept in sync with a trusted computer', async ({ page }) => {
     await openNearby(page)
+    await page.getByText('Trusted devices and folders').click()
     const card = page.getByRole('region', { name: 'Folders kept in sync' })
     await card.getByLabel('Keep in sync with').selectOption({ label: 'STUDIO-PC' })
     await card.getByRole('button', { name: 'Add a folder' }).click()
@@ -2011,33 +2100,484 @@ test.describe('Nearby', () => {
     await expect(card.getByRole('listitem')).toHaveCount(0)
   })
 
-  test('a phone without the app gets a code, offered files, and Stop', async ({ page }) => {
+  test('Connect phone pops up the code; a click outside hides it, and Stop ends sharing', async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    if (browserName === 'chromium')
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await openNearby(page)
-    await page.getByRole('button', { name: 'Show a code to scan' }).click()
+    const button = page.getByRole('button', { name: 'Connect phone' })
+    const pop = page.getByRole('dialog', { name: 'Scan with a phone' })
+    await expect(pop).toHaveCount(0)
+    await button.click()
     await expect(
-      page.getByRole('img', { name: "Code to scan with the phone's camera" }),
+      pop.getByRole('img', { name: "Code to scan with the phone's camera" }),
     ).toBeVisible()
-    await expect(page.locator('.phone-text')).toContainText('http://')
-    await page.getByRole('button', { name: 'Offer files to the phone' }).click()
-    const offers = page.getByRole('list', { name: 'Offered to the phone' })
-    await expect(offers).toContainText('Holiday video.mov')
-    await offers.getByRole('button', { name: 'Stop offering Holiday video.mov' }).click()
-    await expect(offers).toHaveCount(0)
-    // Text for the phone: typed, or what was copied; then taken away.
-    await page.getByRole('textbox', { name: 'Text for the phone' }).fill('wifi: hunter2')
-    await page.getByRole('button', { name: 'Offer text' }).click()
-    await expect(page.locator('.phone-note')).toContainText('wifi: hunter2')
-    await page.getByRole('button', { name: "Take the text away from the phone's page" }).click()
-    await page.getByRole('button', { name: 'Offer what I copied' }).click()
-    await expect(page.locator('.phone-note')).toContainText('fuselane.app/faq')
-    await page.getByRole('button', { name: 'Stop', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Show a code to scan' })).toBeVisible()
+    await expect(pop).toContainText('192.168.1.24:7380/p/7f3c9a')
+    if (browserName === 'chromium') {
+      await pop.getByRole('button', { name: 'Copy the link' }).click()
+      await expect(pop.getByRole('button', { name: 'Copied' })).toBeVisible()
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('http://')
+    }
+    await page.getByRole('heading', { name: 'Activity' }).click()
+    await expect(pop).toHaveCount(0)
+    // Still sharing: the same code comes back. Escape and the button hide it too.
+    await button.click()
+    await expect(pop).toContainText('/p/7f3c9a1')
+    await page.keyboard.press('Escape')
+    await expect(pop).toHaveCount(0)
+    await expect(button).toBeFocused()
+    await button.click()
+    await button.click()
+    await expect(pop).toHaveCount(0)
+    await button.click()
+    await pop.getByRole('button', { name: 'Stop' }).click()
+    await expect(pop).toHaveCount(0)
   })
+
+  test('a scan hides the code and opens that phone', async ({ page }) => {
+    await openNearby(page)
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('button', { name: 'Connect phone' }).click()
+    const pop = page.getByRole('dialog', { name: 'Scan with a phone' })
+    await expect(pop).toBeVisible()
+    const joins = (id: string) =>
+      page.evaluate(
+        (id) =>
+          (window as unknown as { __demoPhoneJoins: (id: string) => void }).__demoPhoneJoins(id),
+        id,
+      )
+    await joins('ph-a')
+    await expect(pop).toHaveCount(0)
+    await expect(panel(page, 'iPhone')).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true')
+    // Open again for the next one; a phone that's already here doesn't hide it.
+    await page.getByRole('button', { name: 'Connect phone' }).click()
+    await expect(pop).toBeVisible()
+    await page.waitForTimeout(1500)
+    await expect(pop).toBeVisible()
+  })
+
+  for (const [w, h] of [
+    [1180, 760],
+    [1600, 1030],
+    [2200, 1300],
+    [800, 900],
+  ] as const)
+    test(`the page fills a ${w} by ${h} window`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h })
+      await openNearby(page)
+      await page.waitForTimeout(500) // the page has slid in
+      const main = (await page.locator('#main').boundingBox())!
+      const side = (await page.locator('.peer').boundingBox())!
+      const right = main.x + main.width - (side.x + side.width)
+      const below = main.y + main.height - (side.y + side.height)
+      expect(right).toBeLessThanOrEqual(18)
+      expect(right).toBeGreaterThanOrEqual(10)
+      expect(below).toBeLessThanOrEqual(22)
+      expect(below).toBeGreaterThanOrEqual(8)
+      const radar = (await page.locator('.radar').boundingBox())!
+      expect(Math.abs(side.x - (radar.x + radar.width) - 12)).toBeLessThan(2)
+      expect(radar.height).toBeGreaterThan(h * 0.5)
+    })
+
+  async function withPhones(page: Page) {
+    await openNearby(page, '&nearby=phones')
+    await page.getByRole('button', { name: 'Connect phone' }).click()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.radar-node')).toHaveCount(6)
+  }
+
+  test('files dropped on a device that left, or on All phones, go nowhere', async ({ page }) => {
+    await withPhones(page)
+    await page
+      .getByRole('navigation', { name: 'Devices' })
+      .getByRole('button', { name: "Ravi's ThinkPad" })
+      .click()
+    const side = page.locator('section.peer')
+    await expect(side.locator('.strip button').first()).toBeVisible()
+    const icons = side.locator('.strip button[data-device=""]')
+    await expect(icons.first()).toBeVisible()
+    const rows = await page.locator('.activity').count()
+    for (const icon of await icons.all()) {
+      const b = (await icon.boundingBox())!
+      for (const type of ['over', 'drop'])
+        await page.evaluate(
+          ([type, x, y]) =>
+            (
+              window as unknown as {
+                __demoFileDrop: (e: { type: string; paths: string[]; x: number; y: number }) => void
+              }
+            ).__demoFileDrop({
+              type: type as string,
+              paths: ['/Users/demo/a.mov'],
+              x: +x!,
+              y: +y!,
+            }),
+          [type, b.x + b.width / 2, b.y + b.height / 2] as const,
+        )
+    }
+    await page.waitForTimeout(600)
+    await expect(page.locator('.activity')).toHaveCount(rows)
+    await expect(side).not.toContainText('a.mov')
+  })
+
+  test('a message that fails after another device was opened comes back to its own', async ({
+    page,
+  }) => {
+    await withPhones(page)
+    const strip = page.getByRole('navigation', { name: 'Devices' })
+    const side = page.locator('section.peer')
+    await strip.getByRole('button', { name: "Ravi's ThinkPad" }).click()
+    const chat = side.getByRole('tab', { name: /Chat/ })
+    if (await chat.count()) await chat.click()
+    await side.locator('textarea').fill('fail: hello')
+    await side.locator('textarea').press('Enter')
+    await strip.getByRole('button', { name: "Maya's MacBook Air" }).click()
+    await page.waitForTimeout(900)
+    await expect(side.locator('textarea')).toHaveValue('')
+    await strip.getByRole('button', { name: "Ravi's ThinkPad" }).click()
+    await expect(side.locator('textarea')).toHaveValue('fail: hello')
+  })
+
+  test('the strip shows everyone, also who left, and not for one device alone', async ({
+    page,
+  }) => {
+    await withPhones(page)
+    const strip = page.getByRole('navigation', { name: 'Devices' })
+    await expect(strip.getByRole('button')).toHaveCount(8)
+    await strip.getByRole('button', { name: "Kabir's iPad" }).click()
+    await expect(panel(page, "Kabir's iPad")).toContainText('Left 5 min ago')
+    await expect(panel(page, "Kabir's iPad")).toContainText('It comes back with the same link')
+    await page.goto('/?freeze=3&nearby=one')
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('button', { name: 'Send' })
+      .click()
+    await expect(panel(page, "Maya's MacBook Air")).toBeVisible()
+    await expect(strip).toHaveCount(0)
+  })
+
+  test('tiles: a picture or the kind, View and Show; nothing that runs gets View', async ({
+    page,
+  }) => {
+    await openNearby(page)
+    await page.evaluate(() =>
+      (window as unknown as { __demoReceived: (names: string[]) => void }).__demoReceived([
+        'photo.jpg',
+        'report.pdf',
+        'setup.exe',
+        'page.html',
+      ]),
+    )
+    const tile = (name: string) => recent(page).locator('.tile', { hasText: name })
+    await expect(tile('photo.jpg').locator('img')).toHaveAttribute('src', /^data:image\/jpeg/)
+    await expect(tile('report.pdf').locator('img')).toHaveCount(0)
+    await expect(tile('report.pdf').locator('.tile-pic')).toHaveAttribute('data-kind', 'pdf')
+    await tile('report.pdf').getByRole('button', { name: 'View report.pdf' }).click()
+    expect(
+      await page.evaluate(() => (window as unknown as { __demoViewed: string }).__demoViewed),
+    ).toBe(
+      await page.evaluate(
+        () => (window as unknown as { __demoIds: Record<string, string> }).__demoIds['report.pdf'],
+      ),
+    )
+    for (const name of ['setup.exe', 'page.html']) {
+      await expect(tile(name).getByRole('button', { name: `View ${name}` })).toHaveCount(0)
+      await expect(
+        tile(name).getByRole('button', { name: `Show ${name} in its folder` }),
+      ).toBeVisible()
+    }
+    await tile('setup.exe').getByRole('button', { name: 'Clear setup.exe' }).click()
+    await expect(tile('setup.exe')).toHaveCount(0)
+  })
+
+  test('every phone is its own: on the radar, with its chat, files and new messages', async ({
+    page,
+  }) => {
+    await withPhones(page)
+    // One that left isn't on the radar.
+    await expect(page.locator('.radar')).not.toContainText("Kabir's iPad")
+    await expect(
+      page.getByRole('button', { name: "Open Arsh's iPhone, 2 new" }).locator('.radar-new'),
+    ).toHaveText('2')
+    const p = await openPeer(page, "Arsh's iPhone")
+    await expect(p.locator('.msg')).toHaveCount(2)
+    await expect(p.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.radar-new')).toHaveCount(0)
+    // A message while it's open is read at once, and shows.
+    await page.evaluate(() =>
+      (window as unknown as { __demoPhoneText: (i: string, t: string) => void }).__demoPhoneText(
+        'ph-1',
+        '<b>bold?</b>',
+      ),
+    )
+    await expect(p.locator('.msg').last()).toContainText('<b>bold?</b>')
+    await expect(page.locator('.radar-new')).toHaveCount(0)
+    // Enter sends; Shift+Enter is a new line; nothing is sent when it's blank.
+    const box = p.getByRole('textbox', { name: 'Message' })
+    await box.press('Enter')
+    await expect(p.locator('.msg')).toHaveCount(3)
+    await box.fill('one')
+    await box.press('Shift+Enter')
+    await box.pressSequentially('two')
+    await box.press('Enter')
+    await expect(p.locator('.msg[data-dir="out"] .bubble')).toHaveText('one\ntwo')
+    // Files wait on the phone, then are saved.
+    await p.getByRole('tab', { name: 'Files' }).click()
+    await p.getByRole('button', { name: 'Send files' }).click()
+    await expect(p.locator('.activity')).toContainText('Waiting on the phone')
+    await expect(p.locator('.activity')).toHaveAttribute('data-state', 'done')
+    await expect(p.locator('.activity')).toContainText('Saved')
+    await expect(page.locator('.radar .beam')).toHaveCount(0)
+    // A message while Files shows isn't read yet: Chat counts it.
+    await page.evaluate(() =>
+      (window as unknown as { __demoPhoneText: (i: string, t: string) => void }).__demoPhoneText(
+        'ph-1',
+        'and the address?',
+      ),
+    )
+    await expect(p.getByRole('tab', { name: 'Chat' })).toContainText('1')
+    await expect(page.locator('.radar-new')).toHaveText('1')
+    await p.getByRole('tab', { name: 'Chat' }).click()
+    await expect(page.locator('.radar-new')).toHaveCount(0)
+    // The other phone has none of it.
+    await p.getByRole('button', { name: 'Close' }).click()
+    await expect(page.getByRole('button', { name: "Open Arsh's iPhone" })).toBeFocused()
+    const other = await openPeer(page, 'Android phone')
+    await expect(other).toContainText('No messages yet')
+  })
+
+  test('a file waiting on a phone can be taken back, and everything goes to all phones at once', async ({
+    page,
+  }) => {
+    await withPhones(page)
+    const p = await openPeer(page, 'Android phone')
+    await p.getByRole('tab', { name: 'Files' }).click()
+    await p.getByRole('button', { name: 'Send files' }).click()
+    await p.getByRole('button', { name: 'Cancel Holiday video.mov' }).click()
+    await expect(p.locator('.activity')).toHaveAttribute('data-state', 'cancelled')
+    await page.getByRole('button', { name: 'All phones' }).click()
+    await page.getByRole('tab', { name: 'Files' }).click()
+    const all = panel(page, 'All phones')
+    await expect(all).toContainText('2 connected')
+    await all.getByRole('button', { name: 'Send files' }).click()
+    await expect(all.locator('.activity')).toHaveCount(1)
+    await expect(all.locator('.activity')).toContainText('Saved on 0 of 2')
+    await expect(all.locator('.activity')).toContainText('Saved on 1 of 2')
+    await all.getByRole('tab', { name: 'Chat' }).click()
+    await all.getByRole('textbox', { name: 'Message' }).fill('lunch')
+    await all.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(all.locator('.msg')).toHaveCount(1)
+    await expect(all.locator('.msg')).toContainText('Sent to 2')
+    // One tile for the file in the activity too, not one per phone; no chat there.
+    await expect(recent(page).locator('.activity', { hasText: 'To All phones' })).toHaveCount(1)
+    await expect(recent(page)).not.toContainText('lunch')
+  })
+
+  test('a phone can be renamed and removed, and one that left says so', async ({ page }) => {
+    await withPhones(page)
+    let p = await openPeer(page, 'Android phone')
+    await p.getByRole('button', { name: 'Details of Android phone' }).click()
+    let dlg = page.getByRole('dialog', { name: 'Android phone' })
+    await dlg.getByRole('textbox', { name: 'Name' }).fill('   ')
+    await expect(dlg.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await dlg.getByRole('textbox', { name: 'Name' }).fill('Front desk')
+    await dlg.getByRole('button', { name: 'Save' }).click()
+    p = panel(page, 'Front desk')
+    await expect(p).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open Front desk' })).toBeVisible()
+    // It leaves: read-only, until it's back.
+    const left = (s: number | null) =>
+      page.evaluate(
+        (s) =>
+          (
+            window as unknown as { __demoPhoneLeft: (i: string, s: number | null) => void }
+          ).__demoPhoneLeft('ph-2', s),
+        s,
+      )
+    await left(200)
+    await expect(p).toContainText('Left 3 min ago')
+    await expect(p.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+    await left(null)
+    await expect(p.getByRole('textbox', { name: 'Message' })).toBeVisible()
+    // Removing asks first, changes the code, and closes its panel.
+    await p.getByRole('button', { name: 'Details of Front desk' }).click()
+    dlg = page.getByRole('dialog', { name: 'Front desk' })
+    await dlg.getByRole('button', { name: 'Remove' }).click()
+    dlg = page.getByRole('dialog', { name: 'Remove Front desk?' })
+    await expect(dlg).toContainText('The code changes too')
+    await dlg.getByRole('button', { name: 'Remove' }).click()
+    await expect(p).toHaveCount(0)
+    await expect(page.locator('.radar-node')).toHaveCount(5)
+    await page.getByRole('button', { name: 'Connect phone' }).click()
+    await expect(page.getByRole('dialog', { name: 'Scan with a phone' })).toContainText(
+      '/p/7f3c9a2',
+    )
+  })
+
+  test('a message that is refused comes back to be sent again', async ({ page }) => {
+    await withPhones(page)
+    const p = await openPeer(page, 'Android phone')
+    const box = p.getByRole('textbox', { name: 'Message' })
+    await box.fill('do not lose me')
+    // It leaves at the very moment it's sent.
+    await page.evaluate(() =>
+      (window as unknown as { __demoPhoneRefuse: (n: number) => void }).__demoPhoneRefuse(1),
+    )
+    await box.press('Enter')
+    await expect(box).toHaveValue('do not lose me')
+    await box.press('Enter')
+    await expect(p.locator('.msg')).toContainText('do not lose me')
+  })
+
+  for (const yes of [true, false])
+    test(`a rescan asks whether it is the same phone: ${yes ? 'yes' : 'no'}`, async ({ page }) => {
+      await withPhones(page)
+      const hook = (name: string, ...args: unknown[]) =>
+        page.evaluate(
+          ([name, args]) =>
+            (window as unknown as Record<string, (...a: unknown[]) => void>)[name as string]!(
+              ...(args as unknown[]),
+            ),
+          [name, args] as const,
+        )
+      await hook('__demoPhoneText', 'ph-1', 'from before')
+      await hook('__demoPhoneLeft', 'ph-1', 60)
+      await hook('__demoPhoneJoins', 'ph-9')
+      await openPeer(page, 'iPhone')
+      await hook('__demoPhoneMaybe', 'ph-9', 'ph-1')
+      const ask = page.locator('.peer-same')
+      await expect(ask).toContainText("Same phone as Arsh's iPhone?")
+      // Nothing of the old chat shows before the answer.
+      await expect(panel(page, 'iPhone').locator('.msg')).toHaveCount(0)
+      await ask.getByRole('button', { name: yes ? 'Yes, put them together' : 'No' }).click()
+      await expect(ask).toHaveCount(0)
+      if (yes) {
+        await expect(panel(page, "Arsh's iPhone")).toContainText('from before')
+        await expect(
+          page.getByRole('navigation', { name: 'Devices' }).getByRole('button', { name: /iPhone/ }),
+        ).toHaveCount(1)
+      } else await expect(panel(page, 'iPhone')).toBeVisible()
+    })
+
+  test('closing the panel leaves a Chat button that counts what is new', async ({ page }) => {
+    await withPhones(page)
+    await openPeer(page, 'STUDIO-PC')
+    await page.getByRole('textbox', { name: 'Message' }).focus()
+    await page.keyboard.press('Escape')
+    await expect(panel(page, 'STUDIO-PC')).toHaveCount(0)
+    const chat = page.getByRole('button', { name: /^Chat/ })
+    await expect(chat).toContainText('2')
+    await chat.click()
+    await expect(panel(page, 'STUDIO-PC')).toBeVisible()
+    // Sharing off: the phones go, the computers stay.
+    await page.getByRole('button', { name: 'Connect phone' }).click()
+    await page.getByRole('button', { name: 'Stop', exact: true }).click()
+    await expect(page.locator('.radar-node')).toHaveCount(4)
+  })
+
+  test('text that is too long says so and is not sent', async ({ page }) => {
+    await openNearby(page)
+    const p = await openPeer(page, 'STUDIO-PC')
+    await p.getByRole('textbox', { name: 'Message' }).fill('é'.repeat(40_000))
+    await expect(p.getByRole('alert')).toContainText('Up to 64 KB')
+    await expect(p.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
+  })
+
+  for (const [w, h] of [
+    [360, 560],
+    [375, 700],
+    [800, 640],
+    [1180, 760],
+  ] as const)
+    test(`Nearby fits ${w} by ${h}, open and closed`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h })
+      await withPhones(page)
+      const sideways = () =>
+        page.evaluate(() => {
+          const m = document.querySelector('#main')!
+          return m.scrollWidth - m.clientWidth
+        })
+      expect(await sideways()).toBeLessThanOrEqual(0)
+      // The panel is beside or right under the radar, and every device is inside it.
+      await page.waitForTimeout(900) // devices finish springing in
+      const box = async (q: string) => (await page.locator(q).first().boundingBox())!
+      const [radar, side, list] = [
+        await box('.radar'),
+        await box('.nearby-side'),
+        await box('.nearby-recent'),
+      ]
+      expect(radar.y + radar.height <= side.y || radar.x + radar.width <= side.x).toBe(true)
+      expect(side.y).toBeLessThan(list.y)
+      // The code's pop-up is inside the window.
+      await page.getByRole('button', { name: 'Connect phone' }).click()
+      const pop = await box('.scan')
+      expect(pop.x).toBeGreaterThanOrEqual(0)
+      expect(pop.x + pop.width).toBeLessThanOrEqual(w)
+      expect(await sideways()).toBeLessThanOrEqual(0)
+      await page.keyboard.press('Escape')
+      for (const name of await page.locator('.radar-node').all()) {
+        const b = (await name.boundingBox())!
+        expect(b.y + b.height).toBeLessThanOrEqual(radar.y + radar.height + 6)
+      }
+      const p = await openPeer(page, "Arsh's iPhone")
+      expect(await sideways()).toBeLessThanOrEqual(0)
+      // The close button is the last thing in the header, at its right end.
+      const head = (await p.locator('.peer-head').boundingBox())!
+      const x = (await p.getByRole('button', { name: 'Close' }).boundingBox())!
+      expect(head.x + head.width - (x.x + x.width)).toBeLessThan(12)
+      expect(head.height).toBeLessThan(54)
+      await expect(p.getByRole('textbox', { name: 'Message' })).toBeInViewport()
+      // Nothing inside the panel is wider than it.
+      await p.getByRole('tab', { name: 'Files' }).click()
+      await p.getByRole('button', { name: 'Send files' }).click()
+      await expect(p.locator('.tile')).toHaveCount(1)
+      const over = await p.evaluate((el) => {
+        const right = el.getBoundingClientRect().right
+        return [...el.querySelectorAll('*')].filter(
+          (e) => e.getBoundingClientRect().right > right + 1,
+        ).length
+      })
+      expect(over).toBe(0)
+      await p.getByRole('button', { name: 'Close' }).click()
+      await expect(page.locator('.radar')).toBeVisible()
+    })
 
   test('nobody on the network says what to do', async ({ page }) => {
     await openNearby(page, '&nearby=empty')
     await expect(page.locator('.radar-empty')).toContainText('Open Fuselane or LocalSend')
     await expect(page.locator('.radar')).toHaveAttribute('data-searching', 'true')
+  })
+})
+
+test.describe('the sidebar', () => {
+  const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' })
+  test('closes and opens, is kept, and Send always starts with it closed', async ({ page }) => {
+    await page.goto('/?freeze=3')
+    await expect(page.locator('.sidebar')).toBeVisible()
+    await nav(page).getByRole('button', { name: 'Send' }).click()
+    await expect(page.locator('.sidebar')).toHaveCount(0)
+    await expect(page.locator('.rail')).toBeVisible()
+    // The logo opens it; the button closes it; leaving and coming back closes it.
+    await page.locator('.rail-mark').click()
+    await expect(page.locator('.sidebar')).toBeVisible()
+    await page.getByRole('button', { name: 'Close the sidebar' }).click()
+    await expect(page.locator('.rail')).toBeVisible()
+    await page.locator('.rail-mark').click()
+    await nav(page).getByRole('button', { name: 'Networks' }).click()
+    await expect(page.locator('.sidebar')).toBeVisible()
+    await nav(page).getByRole('button', { name: 'Send' }).click()
+    await expect(page.locator('.rail')).toBeVisible()
+    // Everywhere else it stays as it was left, also after a restart.
+    await nav(page).getByRole('button', { name: 'Networks' }).click()
+    await page.getByRole('button', { name: 'Close the sidebar' }).click()
+    await page.reload()
+    await expect(page.locator('.rail')).toBeVisible()
+    await page.locator('.rail-end').getByRole('button', { name: 'Open the sidebar' }).click()
+    await expect(page.locator('.sidebar')).toBeVisible()
   })
 })
 

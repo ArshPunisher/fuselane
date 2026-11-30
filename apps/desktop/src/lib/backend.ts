@@ -258,15 +258,25 @@ export interface Backend {
   nearbyCancel(id: string): Promise<void>
   nearbyClear(id: string): Promise<NearbyView>
   nearbyReveal(id: string): Promise<void>
+  /** Opens it with its default app (a kind that could run is shown in its folder). */
+  nearbyView(id: string): Promise<void>
+  /** Where a photo's or video's small picture is made from. */
+  nearbyFileUrl(id: string): string | null
   nearbyPhone(on: boolean): Promise<NearbyView>
   /**
    * Files dragged over or dropped on the window, with their paths and where
    * (CSS pixels). Only the desktop app has paths; the demo never calls back.
    */
   onFileDrop(cb: (e: FileDrop) => void): () => void
-  nearbyPhoneOffer(add: string[], remove: string | null): Promise<NearbyView>
-  /** Offers text to the phone page: `text`, the clipboard when null, or nothing with `clear`. */
-  nearbyPhoneText(text: string | null, clear: boolean): Promise<NearbyView>
+  /** Puts files up for a phone to save, or for every phone here with null. */
+  nearbyPhoneSend(to: string | null, paths: string[]): Promise<NearbyView>
+  /** Sends text to a phone's chat, or to every phone's with null. */
+  nearbyPhoneText(to: string | null, text: string): Promise<NearbyView>
+  nearbyPhoneRename(id: string, name: string): Promise<NearbyView>
+  /** Whether a phone that came is the one that left. */
+  nearbyPhoneSame(id: string, old: string, same: boolean): Promise<NearbyView>
+  /** Takes a phone off the page; the link and its code change. */
+  nearbyPhoneRemove(id: string): Promise<NearbyView>
   /** Stops sharing; the file itself stays. */
   stopSend(id: string): Promise<void>
   /** Stop sharing by itself once a full copy has been sent. */
@@ -277,6 +287,8 @@ export interface Backend {
   dismissReceive(id: string): Promise<void>
   /** Shows a received file in the file manager. */
   revealReceived(id: string): Promise<void>
+  /** Opens it with its default app (a kind that could run is shown in its folder). */
+  viewReceived(id: string): Promise<void>
 }
 
 /**
@@ -304,7 +316,7 @@ export function toUiError(e: unknown): UiError {
 }
 
 async function tauriBackend(): Promise<Backend> {
-  const { invoke, Channel } = await import('@tauri-apps/api/core')
+  const { invoke, Channel, convertFileSrc } = await import('@tauri-apps/api/core')
   const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
     try {
       return await invoke<T>(cmd, args)
@@ -444,6 +456,8 @@ async function tauriBackend(): Promise<Backend> {
     nearbyCancel: (id) => call('nearby_cancel', { id }),
     nearbyClear: (id) => call('nearby_clear', { id }),
     nearbyReveal: (id) => call('nearby_reveal', { id }),
+    nearbyView: (id) => call('nearby_view', { id }),
+    nearbyFileUrl: (id) => convertFileSrc(id, 'fuselane-file'),
     nearbyPhone: (on) => call('nearby_phone', { on }),
     onFileDrop: (cb) => {
       let stop: (() => void) | null = null
@@ -468,13 +482,17 @@ async function tauriBackend(): Promise<Backend> {
         stop?.()
       }
     },
-    nearbyPhoneOffer: (add, remove) => call('nearby_phone_offer', { add, remove }),
-    nearbyPhoneText: (text, clear) => call('nearby_phone_text', { text, clear }),
+    nearbyPhoneSend: (to, paths) => call('nearby_phone_send', { to, paths }),
+    nearbyPhoneText: (to, text) => call('nearby_phone_text', { to, text }),
+    nearbyPhoneRename: (id, name) => call('nearby_phone_rename', { id, name }),
+    nearbyPhoneSame: (id, old, same) => call('nearby_phone_same', { id, old, same }),
+    nearbyPhoneRemove: (id) => call('nearby_phone_remove', { id }),
     stopSend: (id) => call('stop_send', { id }),
     sendOnce: (id, on) => call('send_once', { id, on }),
     receiveLink: (link, dir) => call('receive_link', { link, dir }),
     dismissReceive: (id) => call('dismiss_receive', { id }),
     revealReceived: (id) => call('reveal_received', { id }),
+    viewReceived: (id) => call('view_received', { id }),
     subscribe: async (onEvent) => {
       const channel = new Channel<UiEvent>()
       channel.onmessage = onEvent

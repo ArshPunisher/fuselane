@@ -1,239 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ChatCircleText,
   Check,
-  DesktopTower,
-  DeviceMobile,
-  DownloadSimple,
+  Copy,
   Eye,
   FolderOpen,
-  Laptop,
-  LockKey,
-  PaperPlaneTilt,
   QrCode,
   ShieldCheck,
-  TextT,
-  Copy,
   X,
 } from '@phosphor-icons/react'
 import { useApp } from '../lib/store'
-import { useVisibleInterval } from '../lib/poll'
 import { bytes } from '../lib/format'
-import { intlLocale, mark, t, tb, tn, tr } from '../lib/i18n'
-import { groupTransfers, type ActivityRow } from '../lib/nearbyGroups'
-import type {
-  DeviceView,
-  NearbyRequest,
-  NearbyTransfer,
-  PhoneView,
-  SyncView,
-  TrustedDevice,
-} from '../lib/types'
-
-/** "Mac", "Windows", "Linux", or what a LocalSend device says it is. */
-function deviceSub(d: Pick<DeviceView, 'model' | 'fuselane' | 'kind'>): string {
-  const m = d.model ?? ''
-  if (d.fuselane) {
-    if (/macos/i.test(m)) return 'Mac'
-    if (/windows/i.test(m)) return 'Windows'
-    if (/linux/i.test(m)) return 'Linux'
-    return 'Fuselane'
-  }
-  const what = m || (d.kind === 'mobile' ? t('Phone') : t('Computer'))
-  return t('{what}, via LocalSend', { what })
-}
-
-function DeviceIcon({
-  kind,
-  model,
-  size = 22,
-}: {
-  kind: string
-  model: string | null
-  size?: number
-}) {
-  if (kind === 'mobile') return <DeviceMobile size={size} aria-hidden />
-  if (/windows/i.test(model ?? '')) return <DesktopTower size={size} aria-hidden />
-  return <Laptop size={size} aria-hidden />
-}
-
-/** "2 Oct" from "2026-10-02", the way the system writes dates. */
-function shortDate(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`)
-  return Number.isNaN(d.getTime())
-    ? iso
-    : d.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' })
-}
-
-/** Seconds left, counting down every second from the backend's last value. */
-function useSecondsLeft(seconds: number | null): number | null {
-  const until = useRef(0)
-  const [, tick] = useState(0)
-  useEffect(() => {
-    until.current = seconds === null ? 0 : Date.now() + seconds * 1000
-  }, [seconds])
-  useVisibleInterval(
-    () => {
-      if (seconds !== null) tick((n) => n + 1)
-    },
-    1000,
-    false,
-  )
-  if (seconds === null) return null
-  return Math.max(0, Math.round((until.current - Date.now()) / 1000))
-}
-
-const live = (x: NearbyTransfer) =>
-  x.state === 'asking' || x.state === 'sending' || x.state === 'receiving'
-
-/** A ring that fills with progress (0..1); just the track when unknown. */
-function Ring({
-  value,
-  size,
-  stroke = 3,
-}: {
-  value: number | null
-  size: number
-  stroke?: number
-}) {
-  const r = (size - stroke) / 2
-  const c = 2 * Math.PI * r
-  return (
-    <svg className="ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-      <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} />
-      {value !== null && (
-        <circle
-          className="ring-fill"
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          strokeWidth={stroke}
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - Math.max(0, Math.min(1, value)))}
-        />
-      )}
-    </svg>
-  )
-}
-
-/** Sends the picked files to a device. */
-function useSendTo() {
-  const act = useApp((s) => s.act)
-  return (fingerprint: string) =>
-    act(async (b) => {
-      const paths = await b.nearbyPick()
-      if (paths.length) await b.nearbySend(fingerprint, paths)
-    })
-}
-
-/** Where each device sits around this computer: evenly spaced, starting at the top. */
-function orbit(n: number, i: number): { x: number; y: number } {
-  const angle = (-90 + (360 / Math.max(1, n)) * i + (n === 2 ? 30 : 0)) * (Math.PI / 180)
-  return { x: 50 + 34 * Math.cos(angle), y: 46 + 33 * Math.sin(angle) }
-}
-
-/**
- * The space view: this computer in the middle, devices around it. A slow sweep
- * looks for devices (motion 1); found ones spring in; files dragged over one lift
- * it (motion 2); a transfer runs as a beam of dots between the two (motion 3) with
- * a progress ring around the device (motion 4).
- */
-function Radar({
-  me,
-  devices,
-  transfers,
-  over,
-}: {
-  me: string
-  devices: DeviceView[]
-  transfers: NearbyTransfer[]
-  over: string | null
-}) {
-  const sendTo = useSendTo()
-  const active = (d: DeviceView) => transfers.find((x) => x.device === d.alias && live(x))
-  return (
-    <div className="radar" data-searching={devices.length === 0 || undefined}>
-      <div className="radar-rings" aria-hidden>
-        <i />
-        <i />
-        <i />
-        <span className="radar-sweep" />
-      </div>
-      <svg className="radar-beams" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-        {devices.map((d, i) => {
-          const x = active(d)
-          if (!x) return null
-          const p = orbit(devices.length, i)
-          const inward = x.direction === 'in'
-          return (
-            <line
-              key={d.fingerprint}
-              className="beam"
-              data-wait={x.state === 'asking' || undefined}
-              x1={inward ? p.x : 50}
-              y1={inward ? p.y : 50}
-              x2={inward ? 50 : p.x}
-              y2={inward ? 50 : p.y}
-              vectorEffect="non-scaling-stroke"
-            />
-          )
-        })}
-      </svg>
-      <div className="radar-me">
-        <span className="radar-me-tile">
-          <Laptop size={26} aria-hidden />
-        </span>
-        <span className="radar-me-name" translate="no">
-          {me}
-        </span>
-        <span className="radar-me-sub">{t('This computer')}</span>
-      </div>
-      {devices.length === 0 && (
-        <p className="radar-empty">
-          {t('No one here yet. Open Fuselane or LocalSend on the other device, on this Wi-Fi.')}
-        </p>
-      )}
-      {devices.map((d, i) => {
-        const p = orbit(devices.length, i)
-        const x = active(d)
-        const progress = x && x.state !== 'asking' && x.size ? x.done / x.size : null
-        return (
-          <button
-            key={d.fingerprint}
-            type="button"
-            className="radar-node"
-            data-device={d.fingerprint}
-            data-over={over === d.fingerprint || undefined}
-            data-busy={x ? x.state : undefined}
-            style={{ '--x': `${p.x}%`, '--y': `${p.y}%`, '--i': i } as CSSProperties}
-            onClick={() => void sendTo(d.fingerprint)}
-            aria-label={t('Send files to {name}', { name: d.alias })}
-            title={t('Click to choose files, or drop files here')}
-          >
-            <span className="radar-node-tile">
-              <Ring value={x ? progress : null} size={64} />
-              <DeviceIcon kind={d.kind} model={d.model} />
-              {d.trusted && (
-                <span className="radar-trust" title={t('Trusted')}>
-                  <ShieldCheck size={12} weight="fill" aria-hidden />
-                </span>
-              )}
-            </span>
-            <span className="radar-node-name" translate="no">
-              {d.alias}
-            </span>
-            <span className="radar-node-sub">
-              {x
-                ? x.state === 'asking'
-                  ? t('Waiting for them…')
-                  : `${Math.floor((progress ?? 0) * 100)}%`
-                : deviceSub(d)}
-            </span>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
+import { mark, t, tb, tn, tr } from '../lib/i18n'
+import { groupTransfers } from '../lib/nearbyGroups'
+import { collapseGroups, isPhoneId, peerIds, peerOf, same, unread } from '../lib/nearbyPeers'
+import type { DeviceView, NearbyRequest, PhoneView, SyncView, TrustedDevice } from '../lib/types'
+import { copyText } from './NearbyActivity'
+import { NearbyPeer } from './NearbyPeer'
+import { Radar } from './NearbyRadar'
+import { deviceSub, DeviceIcon, Ring, shortDate, useSecondsLeft } from './nearbyShared'
+import { Tiles } from './NearbyTiles'
 
 /** "Everyone, 10 min" as a ring draining around the eye (motion 6). */
 function Visibility({ seconds }: { seconds: number | null }) {
@@ -241,315 +27,51 @@ function Visibility({ seconds }: { seconds: number | null }) {
   const left = useSecondsLeft(seconds)
   const everyone = seconds !== null
   return (
-    <section className="visibility" aria-labelledby="vis-label">
+    <button
+      type="button"
+      className="vis"
+      aria-pressed={everyone}
+      aria-label={t('Everyone can see this computer for 10 minutes')}
+      title={everyone ? t('Show only to devices you trust') : t('Show to everyone for 10 minutes')}
+      onClick={() => act((b) => b.nearbySetEveryone(!everyone))}
+    >
       <span className="vis-ic" aria-hidden>
-        <Ring value={left === null ? null : left / 600} size={40} stroke={2.5} />
-        <Eye size={18} />
+        {everyone && <Ring value={left === null ? null : left / 600} size={22} stroke={2} />}
+        {everyone ? <Eye size={14} /> : <ShieldCheck size={16} />}
       </span>
-      <div>
-        <p className="setting-name" id="vis-label">
-          {t('Who can see this computer')}
-        </p>
-        <p className="muted">
-          {everyone && left !== null
-            ? tr('Everyone here, for {time} more.', {
-                time: (
-                  <span className="num">
-                    {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
-                  </span>
-                ),
-              })
-            : t('Only devices you trust.')}
-        </p>
-      </div>
-      <div className="segmented" role="radiogroup" aria-labelledby="vis-label">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={!everyone}
-          onClick={() => act((b) => b.nearbySetEveryone(false))}
-        >
-          {t('Trusted only')}
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={everyone}
-          onClick={() => act((b) => b.nearbySetEveryone(true))}
-        >
-          {t('Everyone, 10 min')}
-        </button>
-      </div>
-    </section>
-  )
-}
-
-const STATE_WORD: Record<NearbyTransfer['state'], string> = {
-  asking: mark('Waiting for them to accept'),
-  sending: mark('Sending'),
-  receiving: mark('Receiving'),
-  done: mark('Done'),
-  declined: mark('They declined'),
-  failed: mark("Didn't arrive"),
-  cancelled: mark('Cancelled'),
-}
-
-/** One transfer: slides in, fills its ring, turns into a check when done (motion 5). */
-function Transfer({ x }: { x: NearbyTransfer }) {
-  const act = useApp((s) => s.act)
-  const running = live(x)
-  const pct = x.size ? Math.min(1, x.done / x.size) : 0
-  return (
-    <li className="activity" data-state={x.state} data-dir={x.direction}>
-      <span className="activity-ic" aria-hidden>
-        <Ring
-          value={x.state === 'done' ? 1 : running && x.state !== 'asking' ? pct : null}
-          size={38}
-        />
-        {x.text !== null && x.state === 'done' ? (
-          <TextT size={16} weight="bold" className="done-check" />
-        ) : x.state === 'done' ? (
-          <Check size={16} weight="bold" className="done-check" />
-        ) : x.direction === 'out' ? (
-          <PaperPlaneTilt size={16} />
-        ) : (
-          <DownloadSimple size={16} />
-        )}
-      </span>
-      <span className="activity-text">
-        <span className="activity-name" translate="no" title={x.text ?? x.name}>
-          {x.text !== null ? `“${x.name}”` : x.name}
+      <span className="vis-word">{everyone ? t('Everyone') : t('Trusted only')}</span>
+      {everyone && left !== null && (
+        <span className="num">
+          {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
         </span>
-        <span className="activity-meta">
-          {tr(x.direction === 'out' ? 'To {device}.' : 'From {device}.', {
-            device: <span translate="no">{x.device}</span>,
-          })}{' '}
-          {x.error ? tb(x.error) : t(STATE_WORD[x.state])}
-          {running && x.size > 0 && x.state !== 'asking' && (
-            <span>
-              {' '}
-              {tr('{done} of {total}', {
-                done: <span className="num">{bytes(x.done)}</span>,
-                total: <span className="num">{bytes(x.size)}</span>,
-              })}
-            </span>
-          )}
-        </span>
-        {running && x.state !== 'asking' && (
-          <span className="activity-bar" aria-hidden>
-            <span style={{ width: `${pct * 100}%` }} />
-          </span>
-        )}
-      </span>
-      <span className="activity-actions">
-        {running ? (
-          <button
-            className="btn btn-ghost btn-sm"
-            aria-label={t('Cancel {name}', { name: x.name })}
-            onClick={() => act((b) => b.nearbyCancel(x.id))}
-          >
-            {t('Cancel')}
-          </button>
-        ) : (
-          <>
-            {x.text !== null && x.state === 'done' && (
-              <button
-                className="btn btn-sm"
-                aria-label={t('Copy text from {name}', { name: x.device })}
-                onClick={() => void navigator.clipboard?.writeText(x.text ?? '')}
-              >
-                <Copy size={16} aria-hidden /> {t('Copy')}
-              </button>
-            )}
-            {x.direction === 'in' && x.state === 'done' && x.path && (
-              <button className="btn btn-sm" onClick={() => act((b) => b.nearbyReveal(x.id))}>
-                <FolderOpen size={16} aria-hidden /> {t('Show')}
-              </button>
-            )}
-            <button
-              className="icon-btn"
-              aria-label={t('Clear {name}', { name: x.name })}
-              onClick={() => act((b) => b.nearbyClear(x.id))}
-            >
-              <X size={16} aria-hidden />
-            </button>
-          </>
-        )}
-      </span>
-    </li>
-  )
-}
-
-/** Files shown at a time inside an opened selection (it can hold thousands). */
-const PAGE = 100
-
-/**
- * Many files sent together are one tile: "Sending 23 of 451 files" and one bar
- * for all the bytes. Opening it lists the files, a page at a time.
- */
-function BatchTile({ row }: { row: Extract<ActivityRow, { kind: 'batch' }> }) {
-  const act = useApp((s) => s.act)
-  const [open, setOpen] = useState(false)
-  const [shown, setShown] = useState(PAGE)
-  const running = row.state === 'asking' || row.state === 'sending' || row.state === 'receiving'
-  const pct = row.bytes ? Math.min(1, row.done / row.bytes) : 0
-  const out = row.direction === 'out'
-  const title =
-    row.state === 'done'
-      ? t(out ? 'Sent {n} files' : 'Received {n} files', { n: row.files })
-      : running
-        ? t(out ? 'Sending {done} of {total} files' : 'Receiving {done} of {total} files', {
-            done: row.filesDone,
-            total: row.files,
-          })
-        : t('Stopped after {done} of {total} files', { done: row.filesDone, total: row.files })
-  const name = t('{n} files', { n: row.files })
-  const first = row.items.find((x) => x.error)?.error ?? null
-  const items = open ? row.items.slice(0, shown) : []
-  return (
-    <li className="activity activity-batch" data-state={row.state} data-dir={row.direction}>
-      <span className="activity-ic" aria-hidden>
-        <Ring value={row.state === 'done' ? 1 : running ? pct : null} size={38} />
-        {row.state === 'done' ? (
-          <Check size={16} weight="bold" className="done-check" />
-        ) : out ? (
-          <PaperPlaneTilt size={16} />
-        ) : (
-          <DownloadSimple size={16} />
-        )}
-      </span>
-      <span className="activity-text">
-        <span className="activity-name" title={title}>
-          {title}
-        </span>
-        <span className="activity-meta">
-          {tr(out ? 'To {device}.' : 'From {device}.', {
-            device: <span translate="no">{row.device}</span>,
-          })}{' '}
-          {first ? tb(first) : null}
-          {running && row.bytes > 0 && (
-            <span>
-              {' '}
-              {tr('{done} of {total}', {
-                done: <span className="num">{bytes(row.done)}</span>,
-                total: <span className="num">{bytes(row.bytes)}</span>,
-              })}
-            </span>
-          )}
-        </span>
-        {running && (
-          <span
-            className="activity-bar"
-            role="progressbar"
-            aria-label={title}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(pct * 100)}
-          >
-            <span style={{ width: `${pct * 100}%` }} />
-          </span>
-        )}
-        <button
-          className="btn btn-ghost btn-sm batch-toggle"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? t('Hide files') : t('Show files')}
-        </button>
-      </span>
-      <span className="activity-actions">
-        {running ? (
-          <button
-            className="btn btn-ghost btn-sm"
-            aria-label={t('Cancel {name}', { name })}
-            onClick={() => act((b) => b.nearbyCancel(row.key))}
-          >
-            {t('Cancel')}
-          </button>
-        ) : (
-          <button
-            className="icon-btn"
-            aria-label={t('Clear {name}', { name })}
-            onClick={() => act((b) => b.nearbyClear(row.key))}
-          >
-            <X size={16} aria-hidden />
-          </button>
-        )}
-      </span>
-      {open && (
-        <ul className="batch-files">
-          {items.map((x) => (
-            <li key={x.id} data-state={x.state}>
-              <span className="batch-file-name" translate="no" title={x.name}>
-                {x.name}
-              </span>
-              <span className="muted">{x.error ? tb(x.error) : t(STATE_WORD[x.state])}</span>
-            </li>
-          ))}
-          {row.items.length > shown && (
-            <li>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShown((n) => n + PAGE)}>
-                {t('Show more')}
-              </button>
-            </li>
-          )}
-        </ul>
       )}
-    </li>
+    </button>
   )
 }
 
-/**
- * Text between your devices (B10.2): send what you copied, or type something.
- * A trusted Fuselane computer puts it on its clipboard; LocalSend shows it.
- */
-function TextCard({ devices }: { devices: DeviceView[] }) {
-  const act = useApp((s) => s.act)
-  const [to, setTo] = useState('')
-  const [text, setText] = useState('')
-  const target = devices.find((d) => d.fingerprint === to) ?? devices[0]
-  if (!devices.length) return null
+/** What sits at the end of the Send page's header while Nearby is open. */
+export function NearbyActions() {
+  const nearby = useApp((s) => s.nearby)
+  const shown = useApp((s) => s.nearbyPanel)
+  const setPanel = useApp((s) => s.setNearbyPanel)
+  const seen = useApp((s) => s.nearbySeen)
+  if (!nearby) return null
+  const ids = peerIds(nearby)
+  const fresh = ids.reduce((n, id) => n + unread(nearby.transfers, id, seen), 0)
   return (
-    <section className="text-card" aria-labelledby="text-title">
-      <h2 className="group" id="text-title">
-        {t('Send text')}
-      </h2>
-      <textarea
-        aria-label={t('Text to send')}
-        rows={2}
-        maxLength={65536}
-        placeholder={t('Type or paste, or leave empty to send what you copied')}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <div className="text-card-row">
-        <select
-          aria-label={t('Send to')}
-          value={target?.fingerprint ?? ''}
-          onChange={(e) => setTo(e.target.value)}
-        >
-          {devices.map((d) => (
-            <option key={d.fingerprint} value={d.fingerprint} translate="no">
-              {d.alias}
-            </option>
-          ))}
-        </select>
-        <button
-          className="btn"
-          disabled={!target}
-          onClick={() =>
-            target &&
-            void act(async (b) => {
-              await b.nearbySendText(target.fingerprint, text.trim() ? text : null)
-              setText('')
-            })
-          }
-        >
-          <PaperPlaneTilt size={16} aria-hidden />{' '}
-          {text.trim() ? t('Send') : t('Send what I copied')}
+    <div className="page-head-end">
+      {!shown && ids.length > 0 && (
+        <button type="button" className="vis" onClick={() => setPanel(true)}>
+          <span className="vis-ic" aria-hidden>
+            <ChatCircleText size={16} />
+          </span>
+          <span className="vis-word">{t('Chat')}</span>
+          {fresh > 0 && <span className="peer-n num">{fresh}</span>}
         </button>
-      </div>
-    </section>
+      )}
+      <ConnectPhone phone={nearby.phone} />
+      <Visibility seconds={nearby.everyoneFor} />
+    </div>
   )
 }
 
@@ -572,7 +94,7 @@ function syncWord(s: SyncView): string {
  * changed files go across whenever both are on the network. One way, and
  * nothing is deleted on the other side.
  */
-function SyncCard({ syncs, trusted }: { syncs: SyncView[]; trusted: TrustedDevice[] }) {
+export function SyncCard({ syncs, trusted }: { syncs: SyncView[]; trusted: TrustedDevice[] }) {
   const act = useApp((s) => s.act)
   const backend = useApp((s) => s.backend)
   const [to, setTo] = useState('')
@@ -641,123 +163,137 @@ function SyncCard({ syncs, trusted }: { syncs: SyncView[]; trusted: TrustedDevic
   )
 }
 
-/** A phone without an app: show a code; it opens a page from this computer (B8.12). */
-function PhoneCard({ phone }: { phone: PhoneView | null }) {
+/**
+ * A phone without an app: a short button; its code pops up under it (B8.12) and
+ * goes away with a click anywhere else. Sharing goes on until Stop.
+ */
+function ConnectPhone({ phone }: { phone: PhoneView | null }) {
   const act = useApp((s) => s.act)
-  const [text, setText] = useState('')
-  if (!phone)
-    return (
-      <section className="phone-card">
-        <span className="phone-card-ic" aria-hidden>
-          <QrCode size={20} />
-        </span>
-        <div>
-          <p className="setting-name">{t('A phone without Fuselane?')}</p>
-          <p className="muted">{t('It can send and receive in its browser, on this Wi-Fi.')}</p>
-        </div>
-        <button className="btn btn-sm" onClick={() => act((b) => b.nearbyPhone(true))}>
-          <QrCode size={16} aria-hidden /> {t('Show a code to scan')}
-        </button>
-      </section>
-    )
+  const showPeer = useApp((s) => s.setNearbyOpen)
+  const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      button.current?.focus()
+    }
+    document.addEventListener('pointerdown', away, true)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('pointerdown', away, true)
+      document.removeEventListener('keydown', key)
+    }
+  }, [open])
+  // A phone scanned it: the code has done its job, and that phone's chat opens.
+  const here = useMemo(
+    () => phone?.phones.filter((p) => p.left === null).map((p) => p.id) ?? [],
+    [phone],
+  )
+  const before = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!open) {
+      before.current = null
+      return
+    }
+    const had = before.current
+    before.current = new Set([...(had ?? []), ...here])
+    const came = had && here.find((id) => !had.has(id))
+    if (!came) return
+    setOpen(false)
+    showPeer(came, 'chat')
+  }, [open, here, showPeer])
+  const toggle = async () => {
+    if (open) return setOpen(false)
+    if (phone || (await act((b) => b.nearbyPhone(true)))) setOpen(true)
+  }
   return (
-    <section className="phone-card phone-on">
-      <div className="phone-code">
-        {/* The SVG is made by the app from the link; nothing from outside goes in here. */}
-        <span
-          className="qr"
-          role="img"
-          aria-label={t("Code to scan with the phone's camera")}
-          dangerouslySetInnerHTML={{ __html: phone.qr }}
-        />
-        <div className="phone-text">
-          <p className="setting-name">{t("Scan with the phone's camera")}</p>
-          <p className="muted">
-            {tr('Or type {url}', {
-              url: (
-                <span className="num" translate="no">
-                  {phone.url}
-                </span>
-              ),
-            })}
-          </p>
-        </div>
-      </div>
-      {phone.offers.length > 0 && (
-        <ul className="offers" aria-label={t('Offered to the phone')}>
-          {phone.offers.map((o) => (
-            <li key={o.id}>
-              <span translate="no">{o.name}</span>
-              <span className="num muted">{bytes(o.size)}</span>
-              <button
-                className="icon-btn"
-                aria-label={t('Stop offering {name}', { name: o.name })}
-                onClick={() => act((b) => b.nearbyPhoneOffer([], o.id))}
-              >
-                <X size={14} aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {phone.text !== null ? (
-        <div className="phone-note">
-          <p className="muted">
-            {tr("On the phone's page: {text}", { text: <q translate="no">{phone.text}</q> })}
-          </p>
-          <button
-            className="icon-btn"
-            aria-label={t("Take the text away from the phone's page")}
-            onClick={() => act((b) => b.nearbyPhoneText(null, true))}
-          >
-            <X size={14} aria-hidden />
-          </button>
-        </div>
-      ) : (
-        <div className="phone-say">
-          <input
-            type="text"
-            name="phone-text"
-            autoComplete="off"
-            aria-label={t('Text for the phone')}
-            maxLength={65536}
-            placeholder={t('Text or a link for the phone, or leave empty for what you copied')}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+    <div className="connect" ref={box}>
+      <button
+        ref={button}
+        type="button"
+        className="vis"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={t('Connect phone')}
+        onClick={() => void toggle()}
+      >
+        <span className="vis-ic" aria-hidden>
+          <QrCode size={16} />
+        </span>
+        <span className="vis-word">{t('Connect phone')}</span>
+      </button>
+      {open && phone && (
+        <div className="scan" role="dialog" aria-label={t('Scan with a phone')}>
+          {/* The SVG is made by the app from the link; nothing from outside goes in here. */}
+          <span
+            className="qr"
+            role="img"
+            aria-label={t("Code to scan with the phone's camera")}
+            dangerouslySetInnerHTML={{ __html: phone.qr }}
           />
+          <h2>{t('Scan with a phone')}</h2>
+          <p className="scan-url">
+            <span className="num" translate="no">
+              {phone.url.replace(/^http:\/\//, '')}
+            </span>
+            <button
+              className="icon-btn"
+              aria-label={copied ? t('Copied') : t('Copy the link')}
+              onClick={() => void copyText(phone.url, setCopied)}
+            >
+              {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+            </button>
+          </p>
           <button
-            className="btn btn-sm"
-            onClick={() =>
-              act(async (b) => {
-                await b.nearbyPhoneText(text.trim() ? text : null, false)
-                setText('')
-              })
-            }
+            className="btn scan-btn"
+            onClick={() => {
+              setOpen(false)
+              button.current?.focus()
+              void act((b) => b.nearbyPhone(false))
+            }}
           >
-            {text.trim() ? t('Offer text') : t('Offer what I copied')}
+            {t('Stop')}
           </button>
         </div>
       )}
-      <p className="muted phone-hint">
-        {t("Text typed on the phone lands on this computer's clipboard.")}
-      </p>
-      <div className="phone-actions">
-        <button
-          className="btn btn-sm"
-          onClick={() =>
-            act(async (b) => {
-              const paths = await b.nearbyPick()
-              if (paths.length) await b.nearbyPhoneOffer(paths, null)
-            })
-          }
-        >
-          <PaperPlaneTilt size={16} aria-hidden /> {t('Offer files to the phone')}
-        </button>
-        <button className="btn btn-ghost btn-sm" onClick={() => act((b) => b.nearbyPhone(false))}>
-          {t('Stop')}
-        </button>
-      </div>
-    </section>
+    </div>
+  )
+}
+
+/** Trusted devices, also the ones that aren't here now. */
+function TrustedList({ trusted }: { trusted: TrustedDevice[] }) {
+  const act = useApp((s) => s.act)
+  return (
+    <ul className="trusted">
+      {trusted.map((d) => (
+        <li key={d.fingerprint}>
+          <ShieldCheck size={18} aria-hidden />
+          <span>
+            <span className="device-name" translate="no">
+              {d.alias}
+            </span>
+            <br />
+            <span className="muted">
+              {t('Since {date}. Sends without asking.', { date: shortDate(d.since) })}
+            </span>
+          </span>
+          <button
+            className="btn btn-ghost btn-sm"
+            aria-label={t('Forget {name}', { name: d.alias })}
+            onClick={() => act((b) => b.nearbyForget(d.fingerprint))}
+          >
+            {t('Forget')}
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -771,7 +307,7 @@ function useDropOnDevice(): string | null {
     if (!backend) return
     const under = (x: number, y: number) =>
       (document.elementFromPoint(x, y)?.closest('[data-device]') as HTMLElement | null)?.dataset
-        .device ?? null
+        .device || null
     return backend.onFileDrop((e) => {
       if (e.type === 'leave') {
         setOver(null)
@@ -784,7 +320,7 @@ function useDropOnDevice(): string | null {
         setOver(null)
         if (fp && paths.current.length) {
           const files = paths.current
-          void act((b) => b.nearbySend(fp, files))
+          void act((b) => (isPhoneId(fp) ? b.nearbyPhoneSend(fp, files) : b.nearbySend(fp, files)))
         }
         paths.current = []
       }
@@ -793,10 +329,16 @@ function useDropOnDevice(): string | null {
   return over
 }
 
+/** Rows shown in Recent before "Show more". */
+const RECENT = 40
+
 export function NearbyPanel() {
   const nearby = useApp((s) => s.nearby)
   const backend = useApp((s) => s.backend)
   const act = useApp((s) => s.act)
+  const open = useApp((s) => s.nearbyOpen)
+  const panel = useApp((s) => s.nearbyPanel)
+  const [shown, setShown] = useState(RECENT)
   // Nearby starts the first time the Send page is shown (NEARBY.md). Each
   // later visit asks who's around again (and listens on the networks there are
   // now), so a computer that came along since shows without a restart.
@@ -805,86 +347,79 @@ export function NearbyPanel() {
   }, [backend, act])
   const over = useDropOnDevice()
   const transfers = useMemo(() => nearby?.transfers ?? [], [nearby?.transfers])
-  const rows = useMemo(() => groupTransfers(transfers), [transfers])
+  const rows = useMemo(
+    () =>
+      groupTransfers(
+        collapseGroups(
+          // Texts are in their device's chat. One whose sender couldn't be checked
+          // has no chat to be in, so it stays here.
+          transfers.filter((x) => x.text === null || x.peer === null),
+          t('All phones'),
+        ),
+      ),
+    [transfers],
+  )
+  // A computer that drops off for a moment keeps its chat, read-only.
+  const known = useRef(new Map<string, DeviceView>())
+  for (const d of nearby?.devices ?? []) known.current.set(d.fingerprint.toLowerCase(), d)
   if (!nearby)
     return <div className="sk sk-line" aria-busy="true" aria-label={t('Looking for devices')} />
+  const ids = peerIds(nearby)
+  const of = (id: string) =>
+    peerOf(nearby, id, t('All phones'), known.current.get(id.toLowerCase()) ?? null)
+  // The one picked; else the first there is.
+  const picked = (open && of(open)) || (ids[0] ? of(ids[0]) : null)
   return (
-    <div className="nearby">
+    <div className="nearby" data-panel={(panel && picked !== null) || undefined}>
       <div className="nearby-stage">
-        <Visibility seconds={nearby.everyoneFor} />
         {nearby.problem && (
           <p className="field-help warn" role="status">
             {tb(nearby.problem)}
           </p>
         )}
-        <section aria-labelledby="near-devices" className="nearby-devices">
-          <h2 className="group" id="near-devices">
-            {tr('On this network {n}', {
-              n: <span className="num">{nearby.devices.length}</span>,
-            })}
-          </h2>
-          <Radar me={nearby.me} devices={nearby.devices} transfers={transfers} over={over} />
-          <p className="send-note muted">
-            <LockKey size={14} aria-hidden />{' '}
-            {t('Click a device or drop files on it. Files go straight there, encrypted.')}
-          </p>
+        <section aria-label={t('On this network')} className="nearby-devices">
+          <Radar view={nearby} over={over} picked={panel ? (picked?.id ?? null) : null} />
         </section>
-      </div>
-      <aside className="nearby-side" aria-label={t('Activity')}>
-        <section aria-labelledby="near-recent">
+        <section className="nearby-recent" aria-labelledby="near-recent">
           <h2 className="group" id="near-recent">
             {t('Activity')}
           </h2>
-          {transfers.length === 0 ? (
+          {rows.length === 0 ? (
             <p className="muted activity-empty">{t('Nothing sent or received yet.')}</p>
           ) : (
-            <ul className="activity-list">
-              {rows.map((r) =>
-                r.kind === 'one' ? (
-                  <Transfer key={r.key} x={r.x} />
-                ) : (
-                  <BatchTile key={r.key} row={r} />
-                ),
+            <>
+              <Tiles rows={rows.slice(0, shown)} />
+              {rows.length > shown && (
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setShown((n) => n + RECENT)}
+                >
+                  {t('Show more')}
+                </button>
               )}
-            </ul>
+            </>
+          )}
+          {(nearby.trusted.length > 0 || nearby.syncs.length > 0) && (
+            <details className="nearby-more">
+              <summary>{t('Trusted devices and folders')}</summary>
+              {nearby.trusted.length > 0 && <TrustedList trusted={nearby.trusted} />}
+              <SyncCard syncs={nearby.syncs} trusted={nearby.trusted} />
+            </details>
           )}
         </section>
-        <TextCard devices={nearby.devices} />
-        <SyncCard syncs={nearby.syncs} trusted={nearby.trusted} />
-        <PhoneCard phone={nearby.phone} />
-        {nearby.trusted.length > 0 && (
-          <section aria-labelledby="near-trusted">
-            <h2 className="group" id="near-trusted">
-              {tr('Trusted devices {n}', {
-                n: <span className="num">{nearby.trusted.length}</span>,
-              })}
-            </h2>
-            <ul className="trusted">
-              {nearby.trusted.map((d) => (
-                <li key={d.fingerprint}>
-                  <ShieldCheck size={18} aria-hidden />
-                  <span>
-                    <span className="device-name" translate="no">
-                      {d.alias}
-                    </span>
-                    <br />
-                    <span className="muted">
-                      {t('Since {date}. Sends without asking.', { date: shortDate(d.since) })}
-                    </span>
-                  </span>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    aria-label={t('Forget {name}', { name: d.alias })}
-                    onClick={() => act((b) => b.nearbyForget(d.fingerprint))}
-                  >
-                    {t('Forget')}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </aside>
+      </div>
+      {panel && picked && (
+        <div className="nearby-side">
+          <NearbyPeer
+            p={picked}
+            view={nearby}
+            others={ids
+              .map(of)
+              .filter((x) => x !== null)
+              .concat(ids.some((id) => same(id, picked.id)) ? [] : [picked])}
+          />
+        </div>
+      )}
     </div>
   )
 }

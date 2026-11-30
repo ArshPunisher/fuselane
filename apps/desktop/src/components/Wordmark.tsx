@@ -1,5 +1,5 @@
-/** The Fuselane mark and name: three lanes fusing into one. */
-export function Wordmark() {
+/** The Fuselane mark and name (`short`: the mark alone): three lanes fusing into one. */
+export function Wordmark({ short = false }: { short?: boolean }) {
   return (
     <span className="wordmark" translate="no">
       <svg className="mark" viewBox="0 0 512 512" aria-hidden="true">
@@ -10,7 +10,7 @@ export function Wordmark() {
           <path d="M300 256 L 442 256" stroke="var(--fuse)" strokeWidth="46" />
         </g>
       </svg>
-      Fuselane
+      {!short && 'Fuselane'}
     </span>
   )
 }

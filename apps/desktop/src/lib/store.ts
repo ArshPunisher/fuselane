@@ -52,9 +52,26 @@ interface State {
   receives: ReceiveView[]
   /** A Fuse Send link handed to the Send page by paste or drop. */
   receiveDraft: string
+  /** Words typed and not sent yet, by device: they stay with whom they're for. */
+  nearbyDrafts: Record<string, string>
+  setNearbyDraft: (id: string, change: (now: string) => string) => void
   /** The Send page's tab: Nearby devices, or Fuse Send links. */
   sendTab: 'nearby' | 'link'
   setSendTab(tab: 'nearby' | 'link'): void
+  /** The sidebar is open (wide windows). Send has its own, closed on every visit. */
+  navOpen: boolean
+  sendNavOpen: boolean
+  toggleNav(): void
+  /** The Nearby device picked (null: the first one), and which side of it shows. */
+  nearbyOpen: string | null
+  /** The panel with a device's files and chat is there. */
+  nearbyPanel: boolean
+  setNearbyPanel(on: boolean): void
+  nearbySide: 'files' | 'chat'
+  setNearbyOpen(id: string | null, side?: 'files' | 'chat'): void
+  /** Per device and side (`seenKey`), the newest row seen; later ones count as new. */
+  nearbySeen: Record<string, number>
+  nearbyRead(id: string, seq: number): void
   /** Opens the Send page with a link ready to receive. */
   openReceive(link: string): void
   /** The torrent shown in the detail pane (torrents and downloads share it). */
@@ -192,6 +209,15 @@ export function forgetGone(
   return { live: keep(s.live), history: keep(s.history) }
 }
 
+/** Whether the sidebar was left open. */
+function savedNav(): boolean {
+  try {
+    return localStorage.getItem('fuselane.nav') !== 'closed'
+  } catch {
+    return true
+  }
+}
+
 export const useApp = create<State>((set, get) => ({
   backend: null,
   ready: false,
@@ -204,8 +230,34 @@ export const useApp = create<State>((set, get) => ({
   speedLive: null,
   receives: [],
   receiveDraft: '',
+  nearbyDrafts: {},
+  setNearbyDraft: (id, change) =>
+    set((s) => ({ nearbyDrafts: { ...s.nearbyDrafts, [id]: change(s.nearbyDrafts[id] ?? '') } })),
   sendTab: 'nearby',
   setSendTab: (sendTab) => set({ sendTab }),
+  navOpen: savedNav(),
+  sendNavOpen: false,
+  toggleNav: () => {
+    const s = get()
+    if (s.view === 'send') return set({ sendNavOpen: !s.sendNavOpen })
+    try {
+      localStorage.setItem('fuselane.nav', s.navOpen ? 'closed' : 'open')
+    } catch {
+      /* not kept */
+    }
+    set({ navOpen: !s.navOpen })
+  },
+  nearbyOpen: null,
+  nearbyPanel: true,
+  setNearbyPanel: (nearbyPanel) => set({ nearbyPanel }),
+  nearbySide: 'chat',
+  setNearbyOpen: (nearbyOpen, side) =>
+    set((s) => ({ nearbyOpen, nearbyPanel: true, nearbySide: side ?? s.nearbySide })),
+  nearbySeen: {},
+  nearbyRead: (id, seq) =>
+    set((s) =>
+      (s.nearbySeen[id] ?? 0) >= seq ? s : { nearbySeen: { ...s.nearbySeen, [id]: seq } },
+    ),
   selectedTorrent: null,
   live: {},
   history: {},
@@ -240,8 +292,19 @@ export const useApp = create<State>((set, get) => ({
   },
   select: (id) => set({ selected: id, selectedTorrent: null }),
   selectTorrent: (id) => set({ selectedTorrent: id, selected: null }),
-  setView: (view) => set({ view }),
-  openReceive: (link) => set({ view: 'send', sendTab: 'link', receiveDraft: link, adding: false }),
+  setView: (view) =>
+    set((s) => ({
+      view,
+      sendNavOpen: view === 'send' && s.view === 'send' ? s.sendNavOpen : false,
+    })),
+  openReceive: (link) =>
+    set({
+      view: 'send',
+      sendTab: 'link',
+      receiveDraft: link,
+      adding: false,
+      sendNavOpen: false,
+    }),
   setAdding: (adding, draft) =>
     set((s) => ({
       adding,

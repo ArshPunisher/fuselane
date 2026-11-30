@@ -72,6 +72,32 @@ for (const scheme of ['light', 'dark'] as const) {
       await audit(page, 'settings')
     })
 
+    test('Send: nearby, its code and panel, and by link', async ({ page }) => {
+      await page.goto('/?sends=1&freeze=3&nearby=phones')
+      await page.getByRole('button', { name: 'Send' }).first().click()
+      await page.getByRole('button', { name: 'Connect phone' }).click()
+      await page.waitForTimeout(900)
+      await audit(page, 'the phone code')
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: /Open Arsh's iPhone/ }).click()
+      await page.evaluate(() =>
+        (window as unknown as { __demoReceived: (n: string[]) => void }).__demoReceived([
+          'a.pdf',
+          'b.zip',
+          'c.docx',
+          'd.xlsx',
+          'e.m4a',
+          'f.exe',
+        ]),
+      )
+      await page.waitForTimeout(500)
+      await audit(page, 'a chat and tiles')
+      await page.getByRole('radio', { name: 'Link' }).click()
+      await expect(page.getByText('Wedding photos.zip')).toBeVisible()
+      await page.waitForTimeout(400)
+      await audit(page, 'by link')
+    })
+
     test('browser extension page and the Downloads banner', async ({ page }) => {
       await page.goto('/?browsers=missing&freeze=3')
       await expect(page.getByTestId('extension-nudge')).toBeVisible()

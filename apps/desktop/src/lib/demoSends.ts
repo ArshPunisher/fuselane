@@ -187,6 +187,9 @@ export function createDemoSends(params: URLSearchParams, emit: () => (e: UiEvent
       if (i >= 0) receives.splice(i, 1)
       send()
     },
+    async viewReceived(id: string) {
+      ;(window as unknown as { __demoViewed?: string }).__demoViewed = id
+    },
     async revealReceived(id: string) {
       if (!receives.some((r) => r.id === id && r.path))
         throw err('not-found', 'That file is no longer in the list.', null)

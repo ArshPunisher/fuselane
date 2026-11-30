@@ -199,6 +199,25 @@ export interface NearbyTransfer {
   /** How many files and bytes the whole selection holds (0 when not in one). */
   batchFiles: number
   batchBytes: number
+  /** Whose it is, when that's certain: a device's fingerprint or a phone's id. */
+  peer: string | null
+  /** Sent to every phone at once: the same for each phone's row. */
+  group: string | null
+  /** When it happened, in milliseconds since 1970. */
+  at: number
+}
+
+/** A phone on the phone page. */
+export interface PhoneDevice {
+  id: string
+  name: string
+  kind: 'phone' | 'tablet' | 'computer'
+  /** iPhone, iPad, Android phone… */
+  model: string
+  /** Seconds since it left; null while it's here. */
+  left: number | null
+  /** A phone that left and may be this one (its id): the person is asked. */
+  maybe: string | null
 }
 
 /** The phone page while it's on (B8.12). */
@@ -206,9 +225,8 @@ export interface PhoneView {
   url: string
   /** The link as a QR code (SVG made by the app). */
   qr: string
-  offers: { id: string; name: string; size: number }[]
-  /** Text offered to the phone (B10.7). */
-  text: string | null
+  /** Every phone that scanned it, each with its own chat and files. */
+  phones: PhoneDevice[]
 }
 
 export interface NearbyView {
