@@ -123,7 +123,13 @@ test('the tabs in Send and Networks stay in the same place whichever tab is open
   page,
 }) => {
   await page.goto('/?drop=0')
-  const x = async () => (await page.locator('.page-head .segmented').boundingBox())!.x
+  // Where it rests: a page slides in as it opens.
+  const x = async () => {
+    await page
+      .locator('.page')
+      .evaluate((e) => Promise.all(e.getAnimations().map((m) => m.finished)))
+    return (await page.locator('.page-head .segmented').boundingBox())!.x
+  }
   await nav(page, 'Send').click()
   await page.getByRole('radio', { name: 'Nearby' }).click()
   const nearby = await x()
