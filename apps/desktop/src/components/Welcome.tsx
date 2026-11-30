@@ -4,6 +4,7 @@ import { useApp } from '../lib/store'
 import type { CheckRun } from '../lib/types'
 import { NetIcon } from './NetIcon'
 import { BrowserList } from './BrowsersView'
+import { TetherKitSetup } from './TetherKitSetup'
 import { t, tb, tr } from '../lib/i18n'
 
 type Step = 'networks' | 'check' | 'browser' | 'ready'
@@ -32,9 +33,10 @@ function NetworkHelp() {
             </li>
             <li>
               {tr(
-                "{label} macOS can't use Android USB tethering by itself. It needs a third-party driver such as TetherKit. Joining the phone's Wi‑Fi hotspot instead replaces your Wi‑Fi, so it doesn't add a network.",
+                "{label} joining the phone's Wi‑Fi hotspot replaces your Wi‑Fi, so it doesn't add a network. Use a USB cable instead.",
                 { label: <b translate="no">Android:</b> },
               )}
+              <TetherKitSetup compact />
             </li>
           </>
         ) : (

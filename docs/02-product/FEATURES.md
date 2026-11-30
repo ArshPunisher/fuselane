@@ -86,6 +86,7 @@ Design in [`../03-architecture/BROWSER-EXTENSION.md`](../03-architecture/BROWSER
 | Already downloaded: same name and size already on disk (B9.8) | P1 |
 | Hand a paused download to another Fuselane over Nearby (B9.9) | P1 |
 | Battery aware: on low battery leave out the phone or pause (B9.10) | P2 |
+| Android over USB on a Mac sets itself up: pinned, checked TetherKit fetched on request and opened, licence shown in full (B10.4c, ADR 0014) | P1 |
 
 ## F. Platforms beyond desktop
 

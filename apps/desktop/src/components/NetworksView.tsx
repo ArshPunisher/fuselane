@@ -12,6 +12,7 @@ import { assignLanes, kindLabel, LANES, netTitle, type Lane } from '../lib/lanes
 import type { AllowanceView, NetUse, NetView } from '../lib/types'
 import { bytes as bytesText, rateText } from '../lib/format'
 import { NetIcon } from './NetIcon'
+import { TetherKitSetup } from './TetherKitSetup'
 import { Orb } from './Orb'
 import { AutoLimit, SavedTick, useAutoSave } from './AutoSave'
 import { DataUsed } from './DataUsed'
@@ -891,6 +892,7 @@ export function NetworksView() {
       {tab === 'setup' && (
         <>
           <NetworkSetup />
+          <TetherKitSetup />
           {other.length > 0 && (
             <details className="other-nets">
               <summary>{t('Not used ({n})', { n: other.length })}</summary>

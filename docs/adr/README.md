@@ -28,3 +28,4 @@ Template:
 | [0011](0011-fuse-send-p2p.md) | Fuse Send: peer-to-peer sharing replaces cloud uploads | Accepted (spike S7) |
 | [0012](0012-nearby-localsend.md) | Nearby speaks the LocalSend protocol | Accepted |
 | [0013](0013-aria2-remote-control.md) | Remote control speaks aria2's JSON-RPC | Accepted |
+| [0014](0014-tetherkit-for-android-on-mac.md) | Fuselane sets up TetherKit for Android phones on a Mac | Accepted |

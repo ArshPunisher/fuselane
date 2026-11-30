@@ -745,4 +745,29 @@ export const hiBackend: Readonly<Record<string, string>> = {
   "This download isn't waiting for its sound.": 'यह डाउनलोड अपनी आवाज़ का इंतज़ार नहीं कर रहा।',
   "The sound's link wasn't kept. Look the page up again.":
     'आवाज़ का लिंक सेव नहीं था। पेज फिर से खोजें।',
+
+  // ==== Android over USB on a Mac: TetherKit (tether_kit.rs) ====
+  'TetherKit has no build for this Mac. It needs a Mac with Apple silicon and macOS 14 or later.':
+    'TetherKit का इस Mac के लिए कोई बिल्ड नहीं है। इसके लिए Apple silicon वाला Mac और macOS 14 या नया चाहिए।',
+  'An iPhone works over USB without it, and Android phones from the Pixel 6 on often do too.':
+    'iPhone इसके बिना USB से काम करता है, और Pixel 6 और उसके बाद के Android फ़ोन भी अक्सर करते हैं।',
+  "Fuselane couldn't download TetherKit.": 'Fuselane TetherKit डाउनलोड नहीं कर सका।',
+  "Check that this Mac is online, then press Try again. It's needed only once.":
+    'देखें कि यह Mac ऑनलाइन है, फिर दोबारा कोशिश करें दबाएं। इसकी ज़रूरत सिर्फ़ एक बार है।',
+  "The TetherKit download didn't match its published checksum, so Fuselane didn't use it.":
+    'TetherKit का डाउनलोड उसके प्रकाशित चेकसम से मेल नहीं खाया, इसलिए Fuselane ने उसे इस्तेमाल नहीं किया।',
+  "Fuselane couldn't save TetherKit in its folder.":
+    'Fuselane TetherKit को अपने फ़ोल्डर में सेव नहीं कर सका।',
+  'Make some free space on this Mac, then press Try again.':
+    'इस Mac पर कुछ जगह खाली करें, फिर दोबारा कोशिश करें दबाएं।',
+  "TetherKit was downloaded but macOS won't open it.":
+    'TetherKit डाउनलोड हो गया, लेकिन macOS उसे नहीं खोल रहा।',
+  'Allow it in System Settings, Privacy and Security, then press Open TetherKit.':
+    'सिस्टम सेटिंग्स में, प्राइवेसी और सिक्योरिटी में इसकी अनुमति दें, फिर TetherKit खोलें दबाएं।',
+  "TetherKit isn't set up on this Mac yet.": 'TetherKit अभी इस Mac पर सेट नहीं है।',
+  'Press Set up Android over USB first.': 'पहले USB से Android सेट करें दबाएं।',
+  "macOS didn't open TetherKit.": 'macOS ने TetherKit नहीं खोला।',
+  'Open it from your Applications or the Fuselane tools folder, or press Set up again.':
+    'इसे अपने Applications या Fuselane के tools फ़ोल्डर से खोलें, या फिर से सेट करें।',
+  "That isn't one of Fuselane's helpers.": 'यह Fuselane के हेल्पर में से नहीं है।',
 }

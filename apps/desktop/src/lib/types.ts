@@ -672,6 +672,22 @@ export interface WatchView {
   recent: { name: string; ok: boolean; note: string }[]
 }
 
+/** The helper programs Fuselane can fetch (Settings, About lists their licences). */
+export type HelperId = 'tetherkit' | 'yt-dlp' | 'deno' | 'ffmpeg'
+
+/** Android over USB on a Mac (B10.4c): TetherKit, fetched on request. */
+export interface TetherKitView {
+  /** 'not-mac': nothing to set up; 'intel' and 'old-macos': no build for this Mac. */
+  support: 'yes' | 'not-mac' | 'intel' | 'old-macos'
+  installed: boolean
+  /** The copy is one the person installed (Applications, Homebrew). */
+  theirs: boolean
+  busy: boolean
+  done: number
+  total: number
+  version: string
+}
+
 /** A feed followed (B10.8). */
 export interface FeedView {
   id: number

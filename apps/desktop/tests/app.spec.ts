@@ -2955,3 +2955,91 @@ test('a download says when a network is throttled, comes back, or its proxy refu
   await page.goto('/?drop=0')
   await expect(page.getByRole('list', { name: 'Network notes' })).toHaveCount(0)
 })
+
+// Android over USB on a Mac (B10.4c, ADR 0014): TetherKit is fetched on request.
+const tkOpens = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __demoBrowserOpens: string[] }).__demoBrowserOpens)
+
+test('android on a mac: sets up TetherKit with progress, opens it, licence in full', async ({
+  page,
+}) => {
+  await page.goto('/?tkStep=150')
+  await page.getByRole('button', { name: 'Networks' }).first().click()
+  const tk = page.getByTestId('tetherkit')
+  await expect(tk.getByRole('heading', { name: 'Android phone over USB' })).toBeVisible()
+  await expect(tk).toContainText('free open-source driver by XiaoMiku01')
+  await tk.getByRole('button', { name: 'Set up Android over USB' }).click()
+  await expect(tk.getByRole('progressbar', { name: 'TetherKit download' })).toBeVisible()
+  await expect(tk.getByText('TetherKit is set up.')).toBeVisible({ timeout: 5000 })
+  await expect(tk.getByRole('listitem')).toHaveCount(4)
+  expect(await tkOpens(page)).toContain('tetherkit')
+  await tk.getByRole('button', { name: 'Open TetherKit' }).click()
+  await tk.getByText("TetherKit's licence (MIT)").click()
+  await expect(tk.locator('pre')).toContainText('Permission is hereby granted, free of charge')
+  await expect(tk.locator('pre')).toContainText('Copyright (c) 2026 TetherKit contributors')
+  await tk.getByRole('button', { name: 'Project page' }).click()
+  expect(await tkOpens(page)).toContain('project:tetherkit')
+})
+
+test('android on a mac: a setup going on when the page is opened again ends there too', async ({
+  page,
+}) => {
+  await page.goto('/?tkStep=700')
+  await page.getByRole('button', { name: 'Networks' }).first().click()
+  const tk = page.getByTestId('tetherkit')
+  await tk.getByRole('button', { name: 'Set up Android over USB' }).click()
+  await expect(tk.getByRole('progressbar', { name: 'TetherKit download' })).toBeVisible()
+  await page.getByRole('button', { name: 'Speedtest' }).first().click()
+  await expect(tk).toHaveCount(0)
+  await page.getByRole('button', { name: 'Networks' }).first().click()
+  await expect(tk.getByRole('progressbar', { name: 'TetherKit download' })).toBeVisible()
+  await expect(tk.getByText('TetherKit is set up.')).toBeVisible({ timeout: 6000 })
+})
+
+test('android on a mac: a failed download says why and offers Try again', async ({ page }) => {
+  await page.goto('/?tk=offline&tkStep=50')
+  await page.getByRole('button', { name: 'Networks' }).first().click()
+  const tk = page.getByTestId('tetherkit')
+  await tk.getByRole('button', { name: 'Set up Android over USB' }).click()
+  await expect(tk.getByRole('alert')).toContainText("Fuselane couldn't download TetherKit.")
+  await expect(tk.getByRole('alert')).toContainText('Check that this Mac is online')
+  await expect(tk.getByRole('button', { name: 'Try again' })).toBeVisible()
+})
+
+test('android on a mac: Intel Macs are told plainly; other systems see nothing', async ({
+  page,
+}) => {
+  await page.goto('/?tk=intel')
+  await page.getByRole('button', { name: 'Networks' }).first().click()
+  await expect(page.getByTestId('tetherkit-no-build')).toContainText('Apple silicon and macOS 14')
+  await expect(page.getByRole('button', { name: 'Set up Android over USB' })).toHaveCount(0)
+  await page.goto('/?tk=not-mac')
+  await page.getByRole('button', { name: 'Networks' }).first().click()
+  await expect(page.locator('#nets-title')).toBeVisible()
+  // Wait for the page's own data before checking that nothing more appears.
+  await expect(page.locator('.net-cards')).toContainText('Ethernet')
+  await expect(page.getByTestId('tetherkit')).toHaveCount(0)
+  await expect(page.getByTestId('tetherkit-no-build')).toHaveCount(0)
+})
+
+test('settings, about: every helper program with its licence and project page', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).first().click()
+  const list = page.getByTestId('helper-licences')
+  for (const text of [
+    'yt-dlp',
+    'Unlicense',
+    'FFmpeg',
+    'GPL 3.0',
+    'Deno',
+    'TetherKit',
+    'MIT, by XiaoMiku01',
+  ])
+    await expect(list).toContainText(text)
+  await list.getByText("TetherKit's licence (MIT)").click()
+  await expect(list.locator('pre')).toContainText('WITHOUT WARRANTY OF ANY KIND')
+  await list.getByRole('listitem').filter({ hasText: 'FFmpeg' }).getByRole('button').click()
+  expect(await tkOpens(page)).toContain('project:ffmpeg')
+})

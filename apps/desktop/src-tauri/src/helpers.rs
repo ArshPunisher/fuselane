@@ -533,7 +533,7 @@ fn view(progress: &HashMap<Tool, (u64, u64)>) -> SetupView {
     }
 }
 
-fn hex32(s: &str) -> Option<[u8; 32]> {
+pub(crate) fn hex32(s: &str) -> Option<[u8; 32]> {
     let mut out = [0u8; 32];
     if s.len() != 64 {
         return None;
@@ -544,7 +544,7 @@ fn hex32(s: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
-fn sha256_file(path: &Path) -> std::io::Result<[u8; 32]> {
+pub(crate) fn sha256_file(path: &Path) -> std::io::Result<[u8; 32]> {
     let mut f = std::fs::File::open(path)?;
     let mut h = Sha256::new();
     std::io::copy(&mut f, &mut h)?;
@@ -653,7 +653,7 @@ pub fn no_window_std(cmd: &mut std::process::Command) {
 
 /// Downloads with Fuselane's engine over every network, checking the SHA-256.
 #[cfg_attr(test, allow(dead_code))]
-fn engine_fetch() -> Fetch {
+pub(crate) fn engine_fetch() -> Fetch {
     Arc::new(|job: FetchJob| {
         Box::pin(async move {
             use fuselane_core::runner::{RunOptions, fetch};

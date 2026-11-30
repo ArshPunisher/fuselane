@@ -812,8 +812,8 @@ export const hi: Readonly<Record<string, string>> = {
   'Phone or second network not showing up?': 'फ़ोन या दूसरा नेटवर्क नहीं दिख रहा?',
   '{label} turn on Personal Hotspot, then connect it with a USB cable. It shows up as iPhone USB.':
     '{label} पर्सनल हॉटस्पॉट चालू करें, फिर इसे USB केबल से जोड़ें। यह iPhone USB के नाम से दिखेगा।',
-  "{label} macOS can't use Android USB tethering by itself. It needs a third-party driver such as TetherKit. Joining the phone's Wi‑Fi hotspot instead replaces your Wi‑Fi, so it doesn't add a network.":
-    '{label} macOS अपने आप Android की USB टेदरिंग इस्तेमाल नहीं कर सकता। इसके लिए TetherKit जैसा कोई थर्ड-पार्टी ड्राइवर चाहिए। इसकी जगह फ़ोन के Wi‑Fi हॉटस्पॉट से जुड़ने पर आपका Wi‑Fi बदल जाता है, इसलिए नया नेटवर्क नहीं जुड़ता।',
+  "{label} joining the phone's Wi‑Fi hotspot replaces your Wi‑Fi, so it doesn't add a network. Use a USB cable instead.":
+    '{label} फ़ोन के Wi‑Fi हॉटस्पॉट से जुड़ने पर आपका Wi‑Fi बदल जाता है, इसलिए नया नेटवर्क नहीं जुड़ता। इसकी जगह USB केबल इस्तेमाल करें।',
   'Phone:': 'फ़ोन:',
   '{label} connect it with a USB cable and turn on USB tethering (Android: Settings, Network, Hotspot and tethering; iPhone: Personal Hotspot).':
     '{label} इसे USB केबल से जोड़ें और USB टेदरिंग चालू करें (Android: सेटिंग्स, नेटवर्क, हॉटस्पॉट और टेदरिंग; iPhone: पर्सनल हॉटस्पॉट)।',
@@ -1210,4 +1210,34 @@ export const hi: Readonly<Record<string, string>> = {
   'Where browser downloads go': 'ब्राउज़र के डाउनलोड कहां जाएं',
   'With the extension, downloads you start in your browser come to Fuselane by themselves and use every network.':
     'एक्सटेंशन से, ब्राउज़र में शुरू किए गए डाउनलोड अपने आप Fuselane में आते हैं और हर नेटवर्क का इस्तेमाल करते हैं।',
+
+  // Android over USB on a Mac: TetherKit (TetherKitSetup.tsx)
+  "Android phones need a driver on a Mac. TetherKit, the free one Fuselane can set up, needs a Mac with Apple silicon and macOS 14 or later, so it can't run here. An iPhone works over USB without it.":
+    'Mac पर Android फ़ोन के लिए ड्राइवर चाहिए। TetherKit, वह मुफ़्त ड्राइवर जिसे Fuselane सेट कर सकता है, Apple silicon वाले Mac और macOS 14 या नए पर ही चलता है, इसलिए यहां नहीं चलेगा। iPhone इसके बिना USB से काम करता है।',
+  'Android phone over USB': 'USB से Android फ़ोन',
+  'TetherKit is installed on this Mac. Fuselane uses your copy.':
+    'TetherKit इस Mac पर इंस्टॉल है। Fuselane आपकी कॉपी इस्तेमाल करता है।',
+  'TetherKit is set up.': 'TetherKit सेट हो गया है।',
+  'On the phone, turn on USB tethering.': 'फ़ोन पर USB टेदरिंग चालू करें।',
+  'The first time, TetherKit asks for your Mac password to add its helper. Fuselane never sees it.':
+    'पहली बार TetherKit अपना हेल्पर जोड़ने के लिए आपके Mac का पासवर्ड मांगता है। Fuselane उसे कभी नहीं देखता।',
+  'In TetherKit, pick the phone, press Connect, then Apply.':
+    'TetherKit में फ़ोन चुनें, Connect दबाएं, फिर Apply दबाएं।',
+  'The phone joins Fuselane by itself.': 'फ़ोन अपने आप Fuselane से जुड़ जाता है।',
+  'Open TetherKit': 'TetherKit खोलें',
+  "macOS can't use most Android phones' USB tethering by itself. Fuselane can set up {name}, a free open-source driver by XiaoMiku01 (about 2 MB). It asks for your Mac password once to add its helper.":
+    'macOS ज़्यादातर Android फ़ोन की USB टेदरिंग अपने आप इस्तेमाल नहीं कर सकता। Fuselane {name} सेट कर सकता है, XiaoMiku01 का बनाया एक मुफ़्त ओपन-सोर्स ड्राइवर (लगभग 2 MB)। यह अपना हेल्पर जोड़ने के लिए एक बार आपके Mac का पासवर्ड मांगता है।',
+  'Getting TetherKit…': 'TetherKit लाया जा रहा है…',
+  'TetherKit download': 'TetherKit डाउनलोड',
+  'Set up Android over USB': 'USB से Android सेट करें',
+  "TetherKit's licence (MIT)": 'TetherKit का लाइसेंस (MIT)',
+  'TetherKit {version} is made by XiaoMiku01 and the TetherKit contributors. It is a separate program, not part of Fuselane, and comes from its own project without any warranty.':
+    'TetherKit {version} को XiaoMiku01 और TetherKit के योगदानकर्ताओं ने बनाया है। यह एक अलग प्रोग्राम है, Fuselane का हिस्सा नहीं, और अपने ही प्रोजेक्ट से बिना किसी वारंटी के आता है।',
+  'Project page': 'प्रोजेक्ट पेज',
+
+  // Settings, About: helper programs and their licences
+  'Helper programs': 'हेल्पर प्रोग्राम',
+  "Fuselane downloads these free programs from their own projects only when a feature needs them. They aren't part of Fuselane and keep their own licences.":
+    'Fuselane ये मुफ़्त प्रोग्राम उनके अपने प्रोजेक्ट से तभी डाउनलोड करता है जब किसी फ़ीचर को इनकी ज़रूरत हो। ये Fuselane का हिस्सा नहीं हैं और इनके अपने लाइसेंस हैं।',
+  '{licence}, by {by}': '{licence}, {by} का',
 }

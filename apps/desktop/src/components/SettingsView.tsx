@@ -7,6 +7,8 @@ import { AutoLimit } from './AutoSave'
 import { SlowToggle } from './SlowMode'
 import { RemoteSetting } from './RemoteSetting'
 import { WatchSetting } from './WatchSetting'
+import { TetherKitLicence } from './TetherKitSetup'
+import { HELPERS } from '../lib/licences'
 import {
   DownloadsAtOnceSetting,
   KeepAwakeSetting,
@@ -224,6 +226,46 @@ const SHORTCUTS: [string[], string][] = [
   [['Space'], mark('Pause or resume the selected download')],
   [['Esc'], mark('Back to the list, or close a dialog')],
 ]
+
+/** The helper programs Fuselane can fetch, with their licences (NOTICE). */
+function HelpersLicences() {
+  const act = useApp((s) => s.act)
+  return (
+    <div className="setting setting-stack" data-testid="helper-licences">
+      <div>
+        <p className="setting-name">{t('Helper programs')}</p>
+        <p className="muted">
+          {t(
+            "Fuselane downloads these free programs from their own projects only when a feature needs them. They aren't part of Fuselane and keep their own licences.",
+          )}
+        </p>
+      </div>
+      <ul className="helper-licences">
+        {HELPERS.map((h) => (
+          <li key={h.id}>
+            <span>
+              <b translate="no">{h.name}</b>{' '}
+              <span className="muted num" translate="no">
+                {h.version}
+              </span>
+            </span>
+            <span className="muted">
+              {t('{licence}, by {by}', { licence: h.licence, by: h.by })}
+            </span>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => void act((b) => b.openHelperProject(h.id))}
+            >
+              {t('Project page')}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <TetherKitLicence />
+    </div>
+  )
+}
 
 function ShortcutsSetting() {
   return (
@@ -742,6 +784,7 @@ export function SettingsView() {
             </button>
           </div>
           <ShortcutsSetting />
+          <HelpersLicences />
           <DiagnosticsSetting />
           <div className="setting" data-testid="made-by">
             <div>

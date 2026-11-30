@@ -3,6 +3,8 @@
 // and the UI says so.
 import type {
   WatchView,
+  TetherKitView,
+  HelperId,
   FeedView,
   RemoteView,
   UsageHistory,
@@ -150,6 +152,13 @@ export interface Backend {
   welcomeSeen(): Promise<boolean>
   setWelcomeSeen(seen: boolean): Promise<void>
   watchState(): Promise<WatchView>
+  /** Android over USB on a Mac: TetherKit's state (B10.4c). */
+  tetherKitState(): Promise<TetherKitView>
+  /** Fetches pinned TetherKit if needed, then opens it. */
+  tetherKitSetup(): Promise<TetherKitView>
+  tetherKitOpen(): Promise<void>
+  /** A fetched helper's project page: 'tetherkit', 'yt-dlp', 'deno' or 'ffmpeg'. */
+  openHelperProject(tool: HelperId): Promise<void>
   watchSet(on: boolean, path: string): Promise<WatchView>
   feedsList(): Promise<FeedView[]>
   feedsAdd(
@@ -393,6 +402,10 @@ async function tauriBackend(): Promise<Backend> {
     welcomeSeen: () => call('welcome_seen'),
     setWelcomeSeen: (seen) => call('set_welcome_seen', { seen }),
     watchState: () => call('watch_state'),
+    tetherKitState: () => call('tether_kit_state'),
+    tetherKitSetup: () => call('tether_kit_setup'),
+    tetherKitOpen: () => call('tether_kit_open'),
+    openHelperProject: (tool) => call('open_helper_project', { tool }),
     watchSet: (on, path) => call('watch_set', { on, path }),
     feedsList: () => call('feeds_list'),
     feedsAdd: (url, include, exclude, every, latest, startTorrents) =>

@@ -95,7 +95,7 @@ For each network, take the resolved addresses filtered to families that network 
 |---|---|---|
 | Wi-Fi and Ethernet on the same router | Same subnet or same public IP | "Both go through the same internet line, so combining them won't add speed." |
 | Windows turns Wi-Fi off when Ethernet is plugged in | Wi-Fi adapter present but disconnected while Ethernet is up | Step-by-step guide to the policy setting (`fMinimizeConnections`), with a link to Settings |
-| Android USB tether on macOS | No adapter appears | Guide to install TetherKit (or an equivalent), with a link |
+| Android USB tether on macOS | No adapter appears | "Set up Android over USB" fetches pinned TetherKit and opens it (ADR 0014); Intel Macs and macOS 13 get the plain explanation |
 | Linux kernel < 5.7 | `Pinner::self_test` fails | "Only your default network can be used on this system." |
 | VPN capturing all traffic | Default route via utun/tun/TAP | "Your VPN routes everything through one connection." |
 | iCloud Private Relay on (macOS) | Plain-HTTP probe exits from relay ranges while HTTPS doesn't | Pending S2 part 2: if relayed `http://` traffic ignores the pin, explain it and suggest https or turning Private Relay off |

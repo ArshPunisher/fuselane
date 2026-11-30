@@ -13,6 +13,8 @@ import { createDemoSends } from './demoSends'
 import { createDemoNearby, DEMO_QR } from './demoNearby'
 import type {
   WatchView,
+  TetherKitView,
+  HelperId,
   FeedView,
   RemoteView,
   AllowanceView,
@@ -647,6 +649,17 @@ export function createDemoBackend(params: URLSearchParams): Backend {
   const opened: string[] = []
   ;(window as unknown as { __demoBrowserOpens?: string[] }).__demoBrowserOpens = opened
   let watch: WatchView = { on: false, path: '', problem: null, recent: [] }
+  // TetherKit (B10.4c): ?tk=intel|old-macos|not-mac|installed|offline picks a case.
+  const tkCase = params.get('tk') ?? 'yes'
+  let tetherKit: TetherKitView = {
+    support: tkCase === 'intel' || tkCase === 'old-macos' || tkCase === 'not-mac' ? tkCase : 'yes',
+    installed: tkCase === 'installed',
+    theirs: false,
+    busy: false,
+    done: 0,
+    total: 0,
+    version: '0.1.5',
+  }
   let feeds: FeedView[] = [
     {
       id: 1,
@@ -1469,6 +1482,35 @@ export function createDemoBackend(params: URLSearchParams): Backend {
     // The demo shows the welcome only with ?welcome=1.
     welcomeSeen: async () => params.get('welcome') !== '1',
     setWelcomeSeen: async () => {},
+    tetherKitState: async () => structuredClone(tetherKit),
+    tetherKitSetup: async () => {
+      if (tetherKit.support !== 'yes')
+        throw err(
+          'tetherkit-no-build',
+          'TetherKit has no build for this Mac. It needs a Mac with Apple silicon and macOS 14 or later.',
+          'An iPhone works over USB without it, and Android phones from the Pixel 6 on often do too.',
+        )
+      if (!tetherKit.installed) {
+        const total = 2_053_334
+        for (const part of [0.2, 0.55, 0.9, 1]) {
+          tetherKit = { ...tetherKit, busy: true, done: Math.round(total * part), total }
+          await new Promise((r) => setTimeout(r, Number(params.get('tkStep') ?? 220)))
+        }
+        if (tkCase === 'offline') {
+          tetherKit = { ...tetherKit, busy: false, done: 0, total: 0 }
+          throw err(
+            'tetherkit-download',
+            "Fuselane couldn't download TetherKit.",
+            "Check that this Mac is online, then press Try again. It's needed only once.",
+          )
+        }
+        tetherKit = { ...tetherKit, busy: false, done: 0, total: 0, installed: true }
+      }
+      opened.push('tetherkit')
+      return structuredClone(tetherKit)
+    },
+    tetherKitOpen: async () => void opened.push('tetherkit'),
+    openHelperProject: async (tool: HelperId) => void opened.push(`project:${tool}`),
     watchState: async () => structuredClone(watch),
     watchSet: async (on: boolean, path: string) => {
       if (on && !path.startsWith('/'))

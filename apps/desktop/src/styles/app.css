@@ -8409,3 +8409,110 @@ html[data-hidden] .orb b {
 .show-older {
   margin: 8px 12px 4px;
 }
+
+/* ---------- Android over USB on a Mac: TetherKit (B10.4c) ---------- */
+
+.tk {
+  display: grid;
+  gap: 10px;
+  max-width: 72ch;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hairline);
+}
+
+.tk-compact {
+  margin-top: 8px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.tk-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tk-text {
+  margin: 0;
+  color: var(--body);
+  line-height: 1.5;
+}
+
+.tk-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--body);
+}
+
+.tk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tk-progress {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 320px);
+}
+
+.tk-licence summary {
+  width: fit-content;
+  color: var(--mute);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tk-licence p {
+  margin: 8px 0;
+  font-size: 12px;
+}
+
+.tk-licence-text {
+  max-height: 200px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--body);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.helper-licences {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.helper-licences li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .helper-licences li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .helper-licences li > .muted {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

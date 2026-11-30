@@ -30,6 +30,7 @@ mod sends;
 mod service;
 mod startup;
 mod stream;
+mod tether_kit;
 mod torrents;
 mod unpack;
 mod update;
@@ -54,6 +55,7 @@ type Near<'a> = tauri::State<'a, Arc<nearby::Nearby>>;
 type Rem<'a> = tauri::State<'a, Arc<remote::Remote>>;
 type Fds<'a> = tauri::State<'a, Arc<feeds::Feeds>>;
 type Wat<'a> = tauri::State<'a, Arc<watch::Watch>>;
+type Tk<'a> = tauri::State<'a, Arc<tether_kit::TetherKit>>;
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -201,6 +203,29 @@ fn open_maker(app: tauri::AppHandle) -> Result<(), UiError> {
     use tauri_plugin_opener::OpenerExt;
     app.opener()
         .open_url("https://clearcraftlabs.com/?ref=fuselane-app", None::<&str>)
+        .map_err(|e| ui_error("open-failed", format!("Couldn't open the website: {e}")))
+}
+
+/// A fetched helper's project page (Settings, About: licences). Only these
+/// fixed addresses; the window can't ask for any other.
+#[tauri::command]
+fn open_helper_project(app: tauri::AppHandle, tool: String) -> Result<(), UiError> {
+    use tauri_plugin_opener::OpenerExt;
+    let url = match tool.as_str() {
+        "tetherkit" => "https://github.com/XiaoMiku01/TetherKit",
+        "yt-dlp" => "https://github.com/yt-dlp/yt-dlp",
+        "deno" => "https://github.com/denoland/deno",
+        "ffmpeg" => "https://ffmpeg.org",
+        _ => {
+            return Err(UiError::new_public(
+                "bad-input",
+                "That isn't one of Fuselane's helpers.",
+                None,
+            ));
+        }
+    };
+    app.opener()
+        .open_url(url, None::<&str>)
         .map_err(|e| ui_error("open-failed", format!("Couldn't open the website: {e}")))
 }
 
@@ -1512,6 +1537,28 @@ fn set_welcome_seen(svc: State<'_>, seen: bool) -> Result<(), UiError> {
     welcome::set_seen(&svc, seen)
 }
 
+/// Android over USB on a Mac (B10.4c, ADR 0014): TetherKit's state.
+#[tauri::command]
+fn tether_kit_state(tk: Tk<'_>) -> tether_kit::TetherKitView {
+    tk.view()
+}
+
+/// Fetches pinned TetherKit (if needed), then opens it.
+#[tauri::command]
+async fn tether_kit_setup(tk: Tk<'_>) -> Result<tether_kit::TetherKitView, UiError> {
+    tk.install()
+        .await
+        .map_err(|e| tether_kit::setup_error(&e))?;
+    tk.open()?;
+    Ok(tk.view())
+}
+
+/// Opens TetherKit again (to connect another phone).
+#[tauri::command]
+fn tether_kit_open(tk: Tk<'_>) -> Result<(), UiError> {
+    tk.open()
+}
+
 /// Watch folder (B10.9).
 #[tauri::command]
 fn watch_state(wat: Wat<'_>) -> watch::WatchView {
@@ -2239,6 +2286,7 @@ fn main() {
         .manage(rem.clone())
         .manage(fds.clone())
         .manage(wat.clone())
+        .manage(Arc::new(tether_kit::TetherKit::for_app()))
         .setup(move |app| {
             {
                 // Text from another computer (B10.2): from a trusted one it goes straight
@@ -2460,6 +2508,7 @@ fn main() {
             check_update,
             open_release_notes,
             open_maker,
+            open_helper_project,
             install_update,
             cancel_update,
             nearby_pick,
@@ -2481,6 +2530,9 @@ fn main() {
             set_welcome_seen,
             watch_state,
             watch_set,
+            tether_kit_state,
+            tether_kit_setup,
+            tether_kit_open,
             feeds_list,
             feeds_add,
             feeds_update,
