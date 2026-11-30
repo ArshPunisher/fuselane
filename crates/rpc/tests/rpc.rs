@@ -327,7 +327,12 @@ async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, String) {
     let mut out = String::new();
     s.read_to_string(&mut out).await.unwrap();
     let code = out[9..12].parse().unwrap();
-    let body = out.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+    // The first blank line only: a body may hold more (a page checked out with
+    // Windows line endings).
+    let body = out
+        .split_once("\r\n\r\n")
+        .map_or("", |(_, body)| body)
+        .to_string();
     (code, body)
 }
 
@@ -381,6 +386,7 @@ async fn over_http_with_rebinding_and_size_guards() {
     let (code, html) = http(addr, page).await;
     assert_eq!(code, 200);
     assert!(html.contains("Fuselane remote") && html.contains("jsonrpc"));
+    assert!(html.trim_end().ends_with("</html>"), "the whole page");
     assert!(
         !html.contains("https://cdn"),
         "nothing loaded from elsewhere"
