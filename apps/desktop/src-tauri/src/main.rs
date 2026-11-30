@@ -17,6 +17,7 @@ mod instance;
 mod media;
 mod native;
 mod nearby;
+mod nearby_media;
 mod opens;
 #[cfg(target_os = "linux")]
 mod portal;
@@ -1455,31 +1456,49 @@ async fn nearby_phone(near: Near<'_>, on: bool) -> Result<nearby::NearbyView, Ui
     near.inner().set_phone(on).await
 }
 
+/// Puts files up for a phone, or for every phone with no `to`.
 #[tauri::command]
-async fn nearby_phone_offer(
+async fn nearby_phone_send(
     near: Near<'_>,
-    add: Vec<String>,
-    remove: Option<String>,
+    to: Option<String>,
+    paths: Vec<String>,
 ) -> Result<nearby::NearbyView, UiError> {
-    near.phone_offer(add, remove).await
+    near.phone_send(to, paths).await
 }
 
-/// Offers text to the phone page (B10.7): `text`, what's on the clipboard,
-/// or nothing with `clear`.
+/// Sends text to a phone's chat, or to every phone's with no `to`.
 #[tauri::command]
 async fn nearby_phone_text(
-    app: tauri::AppHandle,
     near: Near<'_>,
-    text: Option<String>,
-    clear: bool,
+    to: Option<String>,
+    text: String,
 ) -> Result<nearby::NearbyView, UiError> {
-    use tauri_plugin_clipboard_manager::ClipboardExt;
-    let text = match (clear, text) {
-        (true, _) => None,
-        (false, Some(t)) => Some(t),
-        (false, None) => Some(app.clipboard().read_text().unwrap_or_default()),
-    };
-    near.phone_text(text).await
+    near.phone_text(to, &text).await
+}
+
+#[tauri::command]
+async fn nearby_phone_rename(
+    near: Near<'_>,
+    id: String,
+    name: String,
+) -> Result<nearby::NearbyView, UiError> {
+    near.phone_rename(&id, &name).await
+}
+
+/// Whether a phone that came is one that left.
+#[tauri::command]
+async fn nearby_phone_same(
+    near: Near<'_>,
+    id: String,
+    old: String,
+    same: bool,
+) -> Result<nearby::NearbyView, UiError> {
+    near.phone_same(&id, &old, same).await
+}
+
+#[tauri::command]
+async fn nearby_phone_remove(near: Near<'_>, id: String) -> Result<nearby::NearbyView, UiError> {
+    near.phone_remove(&id).await
 }
 
 /// The welcome (guided first run).
@@ -1579,19 +1598,51 @@ async fn nearby_cancel(near: Near<'_>, id: String) -> Result<(), UiError> {
 }
 
 #[tauri::command]
-fn nearby_clear(near: Near<'_>, id: String) -> nearby::NearbyView {
-    near.clear(&id)
+async fn nearby_clear(near: Near<'_>, id: String) -> Result<nearby::NearbyView, UiError> {
+    Ok(near.clear(&id).await)
 }
 
 #[tauri::command]
 fn nearby_reveal(app: tauri::AppHandle, near: Near<'_>, id: String) -> Result<(), UiError> {
     use tauri_plugin_opener::OpenerExt;
-    let path = near
-        .received_path(&id)
-        .ok_or_else(|| ui_error("not-found", "That file isn't here anymore.".into()))?;
+    let path = nearby_file(&near, &id)?;
     app.opener()
         .reveal_item_in_dir(&path)
         .map_err(|e| ui_error("open-failed", format!("Couldn't show the file: {e}")))
+}
+
+fn nearby_file(near: &nearby::Nearby, id: &str) -> Result<std::path::PathBuf, UiError> {
+    near.file_path(id)
+        .filter(|p| p.exists())
+        .ok_or_else(|| ui_error("not-found", "That file isn't here anymore.".into()))
+}
+
+/// Opens a file that went over Nearby with its default app. A kind that could run
+/// (it may come from anyone with the code) is shown in its folder instead.
+#[tauri::command]
+fn nearby_view(app: tauri::AppHandle, near: Near<'_>, id: String) -> Result<(), UiError> {
+    let path = nearby_file(&near, &id)?;
+    if !look_at(&app, &path)? {
+        return nearby_reveal(app, near, id);
+    }
+    Ok(())
+}
+
+/// Opens a file with its default app. False for a kind that could run, which is
+/// left alone.
+fn look_at(app: &tauri::AppHandle, path: &std::path::Path) -> Result<bool, UiError> {
+    use tauri_plugin_opener::OpenerExt;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if !path.is_file() || !nearby_media::viewable(&name) {
+        return Ok(false);
+    }
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| ui_error("open-failed", format!("Couldn't open the file: {e}")))?;
+    Ok(true)
 }
 
 #[tauri::command]
@@ -1628,6 +1679,23 @@ async fn reveal_received(app: tauri::AppHandle, snd: Snd<'_>, id: String) -> Res
     app.opener()
         .reveal_item_in_dir(&path)
         .map_err(|e| ui_error("open-failed", format!("Couldn't show the file: {e}")))
+}
+
+/// Opens a file that arrived from a link with its default app; a kind that could
+/// run is shown in its folder instead.
+#[tauri::command]
+async fn view_received(app: tauri::AppHandle, snd: Snd<'_>, id: String) -> Result<(), UiError> {
+    let path = snd.received_path(&id).await?;
+    if !path.exists() {
+        return Err(ui_error(
+            "not-found",
+            "That file isn't here anymore.".into(),
+        ));
+    }
+    if !look_at(&app, &path)? {
+        return reveal_received(app, snd, id).await;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -2101,7 +2169,40 @@ fn main() {
     if let Some(id) = flatpak::id() {
         single_instance = single_instance.dbus_id(id);
     }
-    let mut builder = tauri::Builder::default();
+    // Small pictures of photos and videos on the Send page, by a row's id.
+    let mut builder = tauri::Builder::default().register_asynchronous_uri_scheme_protocol(
+        "fuselane-file",
+        |ctx, req, responder| {
+            let app = ctx.app_handle().clone();
+            std::thread::spawn(move || {
+                // Row ids are plain letters, digits and dashes.
+                let id = req.uri().path().trim_start_matches('/').to_string();
+                let range = req
+                    .headers()
+                    .get("range")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                let path = app
+                    .try_state::<Arc<nearby::Nearby>>()
+                    .and_then(|n| n.file_path(&id))
+                    .or_else(|| {
+                        let sends = app.try_state::<Arc<sends::Sends>>()?;
+                        tauri::async_runtime::block_on(sends.file_path(&id))
+                    });
+                let answer = match path {
+                    Some(p) => nearby_media::serve(&p, range.as_deref()),
+                    None => nearby_media::not_found(),
+                };
+                let mut r = tauri::http::Response::builder().status(answer.status);
+                for (k, v) in answer.headers {
+                    r = r.header(k, v);
+                }
+                if let Ok(r) = r.body(answer.body) {
+                    responder.respond(r);
+                }
+            });
+        },
+    );
     // Must be registered first: a second launch focuses the existing window. A
     // debug build is a separate app (its own data folder and API pipe), so it
     // doesn't hand itself over to an installed Fuselane that's running.
@@ -2369,8 +2470,11 @@ fn main() {
             nearby_answer,
             nearby_forget,
             nearby_phone,
-            nearby_phone_offer,
+            nearby_phone_send,
             nearby_phone_text,
+            nearby_phone_rename,
+            nearby_phone_remove,
+            nearby_phone_same,
             add_metalink,
             remote_state,
             welcome_seen,
@@ -2387,6 +2491,7 @@ fn main() {
             nearby_cancel,
             nearby_clear,
             nearby_reveal,
+            nearby_view,
             name_taken,
             set_limits,
             fix_link,
@@ -2424,6 +2529,7 @@ fn main() {
             receive_link,
             dismiss_receive,
             reveal_received,
+            view_received,
             subscribe
         ])
         .build(context);

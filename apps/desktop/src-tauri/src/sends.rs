@@ -552,6 +552,17 @@ impl Sends {
     }
 
     /// Where a finished receive was saved.
+    /// The file behind a row: one that arrived, or one shared from here.
+    pub async fn file_path(&self, id: &str) -> Option<PathBuf> {
+        if let Ok(p) = self.received_path(id).await {
+            return Some(p);
+        }
+        self.saved()
+            .into_iter()
+            .find(|s| same_share(s, id))
+            .map(|s| s.path)
+    }
+
     pub async fn received_path(&self, id: &str) -> Result<PathBuf, UiError> {
         self.receives
             .lock()
@@ -858,6 +869,11 @@ mod tests {
         .await;
         assert_eq!(done.name, "holiday.mov");
         assert_eq!(std::fs::read(done.path.unwrap()).unwrap(), data);
+        assert_eq!(
+            b.sends.file_path(&done.id).await.unwrap(),
+            b.root.join("dl").join("holiday.mov")
+        );
+        assert!(b.sends.file_path("nope").await.is_none());
         assert!(!b.sends.busy());
         // No hidden leftovers next to the file.
         let names: Vec<String> = std::fs::read_dir(b.root.join("dl"))
@@ -965,7 +981,9 @@ mod tests {
         std::fs::write(&file, payload(5_000)).unwrap();
         a.sends.send(file.to_str().unwrap()).await.unwrap();
         let share = shared(&a.sends).await;
+        assert_eq!(a.sends.file_path(&share.id).await.unwrap(), file);
         a.sends.stop(&share.id).await.unwrap();
+        assert!(a.sends.file_path(&share.id).await.is_none());
         assert!(a.sends.views().await.0.is_empty());
         assert!(file.exists());
         let again = reopen(&a.store, &a.root);

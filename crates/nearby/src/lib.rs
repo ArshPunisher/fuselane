@@ -4,6 +4,7 @@
 pub mod client;
 pub mod discovery;
 pub mod identity;
+pub mod phones;
 pub mod proto;
 pub mod server;
 pub mod tls;

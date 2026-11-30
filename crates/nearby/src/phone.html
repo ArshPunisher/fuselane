@@ -1,0 +1,2208 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" media="(prefers-color-scheme:light)" content="#f2f3f6" />
+    <meta name="theme-color" media="(prefers-color-scheme:dark)" content="#0a0c11" />
+    <title>{{computer}}</title>
+    <style>
+      :root {
+        --bg: #f2f3f6;
+        --s1: #fdfdff;
+        --s2: #e7eaee;
+        --ink: #14181f;
+        --body: #393d45;
+        --mute: #565c65;
+        --line: rgba(20, 24, 31, 0.12);
+        --fuse: #c04909;
+        --fusetx: #b04208;
+        --on: #fff;
+        --tide: #04617a;
+        --tidesoft: rgba(5, 116, 144, 0.1);
+        --ok: #137d41;
+        --bad: #c4212f;
+        --badsoft: rgba(208, 42, 58, 0.1);
+        --l1: #057490;
+        --l2: #4f7715;
+        --l3: #5a58c2;
+        --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0a0c11;
+          --s1: #14171d;
+          --s2: #1f2329;
+          --ink: #f2f3f6;
+          --body: #c9ccd2;
+          --mute: #a0a4ac;
+          --line: rgba(255, 255, 255, 0.12);
+          --fusetx: #fd8537;
+          --tide: #43cae7;
+          --tidesoft: rgba(67, 202, 231, 0.14);
+          --ok: #65d68a;
+          --bad: #ff7883;
+          --badsoft: rgba(254, 98, 112, 0.15);
+          --l1: #43cae7;
+          --l2: #ade25f;
+          --l3: #959af4;
+        }
+      }
+      * {
+        box-sizing: border-box;
+        scrollbar-width: none;
+      }
+      *::-webkit-scrollbar {
+        display: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html {
+        -webkit-tap-highlight-color: transparent;
+        -webkit-text-size-adjust: 100%;
+        overscroll-behavior: none;
+        background: var(--bg);
+      }
+      body {
+        margin: 0;
+        color: var(--body);
+        font:
+          500 15px/1.35 system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+      }
+      h1,
+      h2,
+      p,
+      ul {
+        margin: 0;
+        padding: 0;
+      }
+      ul {
+        list-style: none;
+      }
+      h1,
+      h2 {
+        color: var(--ink);
+        letter-spacing: -0.02em;
+      }
+      h2 {
+        font-size: 16px;
+        font-weight: 700;
+      }
+      button,
+      .btn,
+      textarea,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      a.btn {
+        touch-action: manipulation;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      button,
+      .btn {
+        border: 0;
+        background: none;
+        padding: 0;
+        cursor: pointer;
+        text-decoration: none;
+        transition:
+          transform 0.12s var(--ease),
+          background-color 0.12s;
+      }
+      button:active,
+      .btn:active {
+        transform: scale(0.97);
+      }
+      :focus-visible {
+        outline: 3px solid var(--tide);
+        outline-offset: 2px;
+      }
+      .ic {
+        width: 20px;
+        height: 20px;
+        fill: currentColor;
+        flex: none;
+        display: block;
+      }
+      .vh {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .round {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 99px;
+        background: var(--s2);
+        color: var(--ink);
+        flex: none;
+      }
+      .round::after,
+      .pill::after,
+      .seg button::after {
+        content: '';
+        position: absolute;
+        inset: -4px;
+      }
+      .pill {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 38px;
+        padding: 0 14px;
+        border-radius: 99px;
+        font-weight: 680;
+        background: var(--s2);
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .pill.go {
+        background: var(--fuse);
+        color: var(--on);
+      }
+      .pill.in {
+        background: var(--tidesoft);
+        color: var(--tide);
+      }
+      .pill:disabled,
+      .snd:disabled {
+        background: var(--s2);
+        color: var(--mute);
+        cursor: default;
+      }
+      .stat {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 14px;
+        font-weight: 650;
+        color: var(--ok);
+        white-space: nowrap;
+      }
+      .stat .ic {
+        width: 17px;
+        height: 17px;
+      }
+      .stat.off {
+        color: var(--bad);
+      }
+      .stat.wait {
+        color: var(--mute);
+      }
+      .app {
+        grid-template-columns: minmax(0, 1fr);
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: calc(6px + env(safe-area-inset-top, 0px)) 14px
+          calc(20px + env(safe-area-inset-bottom, 0px));
+        display: grid;
+        gap: 14px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 42px;
+      }
+      .sp {
+        flex: 1;
+      }
+      .mark {
+        width: 30px;
+        height: 24px;
+        flex: none;
+      }
+      #hero {
+        min-width: 0;
+        display: grid;
+        gap: 12px;
+        justify-items: center;
+        text-align: center;
+      }
+      .core {
+        position: relative;
+        width: min(50vw, 184px, 30svh);
+        aspect-ratio: 1;
+        display: grid;
+        place-items: center;
+      }
+      .ring {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .ring rect {
+        fill: var(--mute);
+        opacity: 0.38;
+        transition:
+          fill 0.2s,
+          opacity 0.2s;
+      }
+      .ring rect.on {
+        fill: var(--fusetx);
+        opacity: 1;
+      }
+      .ring.done rect {
+        fill: var(--ok);
+        opacity: 1;
+      }
+      .ring.bad rect {
+        fill: var(--bad);
+        opacity: 0.6;
+      }
+      .mid {
+        display: grid;
+        justify-items: center;
+        gap: 3px;
+        width: 68%;
+        font-size: 14px;
+      }
+      .mid .ic {
+        width: 30px;
+        height: 30px;
+        color: var(--ink);
+      }
+      .mid .big {
+        font-size: 38px;
+        font-weight: 750;
+        line-height: 1;
+        color: var(--ink);
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+      }
+      .mid h1 {
+        font-size: 18px;
+        line-height: 1.1;
+        font-weight: 720;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .mid.ok .ic {
+        color: var(--ok);
+      }
+      .mid.bad .ic {
+        color: var(--bad);
+      }
+      .act {
+        width: 100%;
+        max-width: 420px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+      .act .go {
+        grid-column: 1/-1;
+        min-height: 48px;
+        border-radius: 14px;
+        font-size: 17px;
+      }
+      .act .stop {
+        background: var(--s2);
+        color: var(--ink);
+      }
+      .act .t {
+        position: relative;
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        gap: 3px;
+        min-height: 58px;
+        border-radius: 14px;
+        background: var(--s1);
+        border: 1px solid var(--line);
+        color: var(--ink);
+        font-weight: 640;
+        font-size: 14px;
+      }
+      .act .t .ic {
+        width: 22px;
+        height: 22px;
+      }
+      .bdg {
+        display: inline-block;
+        min-width: 19px;
+        height: 19px;
+        padding: 0 5px;
+        border-radius: 99px;
+        background: var(--tide);
+        color: var(--bg);
+        font-size: 12px;
+        line-height: 19px;
+        font-weight: 750;
+        text-align: center;
+      }
+      .act .t .bdg {
+        position: absolute;
+        top: 5px;
+        left: calc(50% + 10px);
+      }
+      .side {
+        min-width: 0;
+      }
+      .seg {
+        display: none;
+      }
+      .recv {
+        grid-template-columns: minmax(0, 1fr);
+        display: grid;
+        gap: 14px;
+        align-content: start;
+        min-width: 0;
+      }
+      .pk {
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 14px;
+        background: var(--tidesoft);
+        padding-right: 6px;
+      }
+      .pk .op {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        text-align: left;
+        padding: 0 0 0 14px;
+        min-height: 44px;
+      }
+      .pk .ic {
+        color: var(--tide);
+      }
+      .pk .tx {
+        color: var(--ink);
+        font-weight: 620;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 38px minmax(0, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+        min-height: 56px;
+      }
+      .row + .row {
+        border-top: 1px solid var(--line);
+      }
+      .fi {
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 12px;
+        background: var(--tidesoft);
+        color: var(--tide);
+      }
+      .nm {
+        color: var(--ink);
+        font-weight: 620;
+        line-height: 1.2;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+      }
+      .sz {
+        font-size: 13px;
+        color: var(--mute);
+        font-variant-numeric: tabular-nums;
+      }
+      .more {
+        width: 100%;
+        margin-top: 6px;
+      }
+      .none {
+        display: grid;
+        justify-items: center;
+        gap: 6px;
+        padding: 18px;
+        color: var(--mute);
+        font-weight: 620;
+        text-align: center;
+      }
+      .none .ic {
+        width: 30px;
+        height: 30px;
+      }
+      .sk {
+        background: var(--s2);
+        border-radius: 14px;
+        min-height: 56px;
+        animation: sk 1.1s ease-in-out infinite alternate;
+      }
+      @keyframes sk {
+        to {
+          opacity: 0.45;
+        }
+      }
+      .bar {
+        display: block;
+        height: 5px;
+        border-radius: 99px;
+        background: var(--s2);
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        border-radius: 99px;
+        background: var(--fuse);
+        transform-origin: 0 50%;
+        transform: scaleX(var(--p, 0));
+        transition: transform 0.2s linear;
+      }
+      .cp {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 99px;
+        color: var(--mute);
+        flex: none;
+      }
+      .cp::after {
+        content: '';
+        position: absolute;
+        inset: -8px;
+      }
+      .cp .ic {
+        width: 17px;
+        height: 17px;
+      }
+      .cp.done {
+        color: var(--ok);
+      }
+      .cp.re {
+        color: var(--bad);
+        background: var(--badsoft);
+      }
+      .chatv {
+        display: none;
+      }
+      body.chat {
+        overflow: hidden;
+      }
+      /* Nothing behind the chat, so the page has nowhere to scroll under the keyboard. */
+      @media (max-width: 759px), (max-height: 500px) {
+        body.chat #top,
+        body.chat #hero,
+        body.chat .recv {
+          display: none;
+        }
+      }
+      body.chat .chatv {
+        display: grid;
+        grid-template: auto auto minmax(0, 1fr) auto auto/minmax(0, 1fr);
+        position: fixed;
+        inset: var(--vt, 0px) 0 auto;
+        height: var(--vh, 100dvh);
+        background: var(--bg);
+        padding-top: env(safe-area-inset-top, 0px);
+        z-index: 10;
+        animation: in 0.22s var(--ease);
+      }
+      @keyframes in {
+        from {
+          transform: translateX(20px);
+          opacity: 0;
+        }
+      }
+      #chead {
+        grid-row: 1;
+        gap: 10px;
+        padding: 3px 10px;
+        border-bottom: 1px solid var(--line);
+        min-height: 46px;
+      }
+      #chead h1 {
+        font-size: 16px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        flex: 1;
+        min-width: 0;
+      }
+      #chead .round {
+        background: none;
+      }
+      #cjob {
+        grid-row: 2;
+      }
+      #thread {
+        grid-row: 3;
+        overflow: auto;
+        overscroll-behavior: contain;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+      }
+      #thread ul {
+        margin-top: auto;
+        display: grid;
+        gap: 3px;
+      }
+      #thread .none {
+        margin: auto;
+      }
+      #cwarn {
+        grid-row: 4;
+      }
+      .m {
+        display: grid;
+        grid-template-columns: minmax(0, auto) 28px;
+        column-gap: 3px;
+        align-items: end;
+        justify-content: start;
+        max-width: min(90%, 540px);
+      }
+      .m.first {
+        margin-top: 9px;
+      }
+      .m.me {
+        justify-self: end;
+        justify-content: end;
+        grid-template-columns: 28px minmax(0, auto);
+      }
+      .m.me .bl {
+        grid-column: 2;
+        grid-row: 1;
+      }
+      .m.me .cp {
+        grid-column: 1;
+        grid-row: 1;
+      }
+      .m .cp {
+        margin-bottom: 3px;
+      }
+      .bl {
+        min-width: 0;
+        padding: 7px 12px;
+        border-radius: 16px;
+        background: var(--s1);
+        border: 1px solid var(--line);
+        color: var(--ink);
+        display: grid;
+        gap: 2px;
+        justify-items: start;
+      }
+      .bl p {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-weight: 520;
+      }
+      .bl a {
+        color: var(--tide);
+        font-weight: 640;
+      }
+      .clip {
+        display: -webkit-box;
+        -webkit-line-clamp: 4;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .mr {
+        position: relative;
+        font-weight: 720;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .mr::after {
+        content: '';
+        position: absolute;
+        inset: -10px -14px;
+      }
+      .me .bl {
+        background: var(--fuse);
+        border-color: transparent;
+        color: var(--on);
+      }
+      .me .bl a {
+        color: inherit;
+      }
+      .pc.last .bl {
+        border-bottom-left-radius: 5px;
+      }
+      .me.last .bl {
+        border-bottom-right-radius: 5px;
+      }
+      .me.bad .bl {
+        background: var(--badsoft);
+        color: var(--ink);
+        border-color: var(--bad);
+      }
+      .tm {
+        grid-column: 1/-1;
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--mute);
+        padding: 2px 6px 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .tm .ic {
+        width: 13px;
+        height: 13px;
+      }
+      .me .tm {
+        justify-content: flex-end;
+      }
+      .bad .tm {
+        color: var(--bad);
+      }
+      .comp {
+        grid-row: 5;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        align-items: end;
+        padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+        background: var(--s1);
+        border-top: 1px solid var(--line);
+      }
+      textarea {
+        width: 100%;
+        border: 0;
+        background: var(--s2);
+        color: var(--ink);
+        border-radius: 22px;
+        padding: 10px 16px;
+        font-size: 16px;
+        line-height: 1.35;
+        resize: none;
+        min-height: 44px;
+        max-height: 28dvh;
+        field-sizing: content;
+      }
+      textarea::placeholder,
+      .inp::placeholder {
+        color: var(--mute);
+        opacity: 1;
+      }
+      .snd {
+        width: 44px;
+        height: 44px;
+        border-radius: 99px;
+        display: grid;
+        place-items: center;
+        background: var(--fuse);
+        color: var(--on);
+      }
+      .job {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 10px;
+        padding: 7px 12px;
+        background: var(--s1);
+        border-bottom: 1px solid var(--line);
+        font-weight: 680;
+        color: var(--ink);
+        text-align: left;
+        font-size: 14px;
+      }
+      .job .bar {
+        grid-column: 1/-1;
+      }
+      .warn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 6px 10px 6px 14px;
+        background: var(--badsoft);
+        color: var(--bad);
+        font-weight: 640;
+      }
+      dialog {
+        border: 0;
+        padding: 0;
+        background: var(--s1);
+        color: var(--body);
+        margin: auto auto 0;
+        width: 100%;
+        max-width: 460px;
+        border-radius: 18px 18px 0 0;
+        max-height: 85dvh;
+        overscroll-behavior: contain;
+      }
+      dialog[open] {
+        animation: up 0.24s var(--ease);
+      }
+      @keyframes up {
+        from {
+          transform: translateY(24%);
+          opacity: 0;
+        }
+      }
+      dialog::backdrop {
+        background: rgba(10, 12, 17, 0.5);
+      }
+      .sheet {
+        display: grid;
+        gap: 10px;
+        padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+      }
+      .sheet .pill {
+        min-height: 44px;
+      }
+      .inp {
+        width: 100%;
+        min-height: 46px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--s2);
+        color: var(--ink);
+        padding: 0 14px;
+        font-size: 16px;
+        font-weight: 620;
+      }
+      .pv,
+      .you .lbl {
+        color: var(--mute);
+        font-weight: 600;
+        font-size: 14px;
+      }
+      .pv b,
+      .you b {
+        color: var(--ink);
+        overflow-wrap: anywhere;
+      }
+      .you {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .you div {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+      }
+      .you b {
+        font-size: 17px;
+      }
+      .gonepg {
+        min-height: 100svh;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 10px;
+        text-align: center;
+        padding: 20px;
+      }
+      .gonepg .ic {
+        width: 48px;
+        height: 48px;
+        color: var(--mute);
+      }
+      .gonepg h1 {
+        font-size: 21px;
+        line-height: 1.2;
+        max-width: 18ch;
+      }
+      @media (min-width: 760px) and (min-height: 501px) {
+        dialog {
+          margin: auto;
+          border-radius: 18px;
+        }
+        .app {
+          height: 100dvh;
+          grid-template: auto minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 7fr);
+          gap: 10px 22px;
+          padding-inline: 22px;
+        }
+        #top {
+          grid-column: 1/-1;
+        }
+        #hero {
+          align-content: center;
+        }
+        .core {
+          width: min(28vw, 270px, 42svh);
+        }
+        .mid .ic {
+          width: 42px;
+          height: 42px;
+        }
+        .mid .big {
+          font-size: 54px;
+        }
+        .mid h1 {
+          font-size: 23px;
+        }
+        .side {
+          display: grid;
+          grid-template-rows: auto minmax(0, 1fr);
+          background: var(--s1);
+          border: 1px solid var(--line);
+          border-radius: 18px;
+          overflow: hidden;
+          min-height: 0;
+        }
+        .recv {
+          overflow: auto;
+          overscroll-behavior: contain;
+          padding: 10px 18px 18px;
+        }
+        .seg {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 3px;
+          margin: 10px 10px 0;
+          padding: 3px;
+          border-radius: 99px;
+          background: var(--s2);
+        }
+        .seg button {
+          position: relative;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          min-height: 36px;
+          border-radius: 99px;
+          font-weight: 680;
+          color: var(--mute);
+        }
+        .seg [aria-selected='true'] {
+          background: var(--s1);
+          color: var(--ink);
+        }
+        body.chat .recv {
+          display: none;
+        }
+        body.chat .chatv {
+          position: static;
+          height: auto;
+          min-height: 0;
+          padding: 0;
+          animation: none;
+          background: none;
+          z-index: auto;
+        }
+        #chead,
+        #peek,
+        .job {
+          display: none;
+        }
+        .bl {
+          background: var(--bg);
+        }
+        .comp {
+          background: none;
+        }
+      }
+      @media (max-height: 500px) {
+        #hero {
+          grid-template-columns: auto minmax(0, 1fr);
+          align-items: center;
+        }
+        .core {
+          width: 130px;
+        }
+        .mid h1 {
+          font-size: 15px;
+        }
+        .mid .ic {
+          width: 22px;
+          height: 22px;
+        }
+        .act {
+          max-width: none;
+        }
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .cp:hover,
+        .round:hover {
+          background: var(--s2);
+          color: var(--ink);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+
+      /* Files, as tiles */
+      .tabs3 {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      .tabs3 button {
+        position: relative;
+        min-height: 32px;
+        padding: 0 12px;
+        border-radius: 99px;
+        background: var(--s2);
+        color: var(--mute);
+        font-weight: 650;
+        font-size: 13px;
+      }
+      .tabs3 button::after {
+        content: '';
+        position: absolute;
+        inset: -6px -2px;
+      }
+      .tabs3 [aria-pressed='true'] {
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .tg {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 8px;
+      }
+      .tl {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--s1);
+        overflow: hidden;
+      }
+      .pic {
+        position: relative;
+        display: grid;
+        place-items: center;
+        aspect-ratio: 16/10;
+        background: var(--s2);
+        color: var(--mute);
+      }
+      .pic img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .pic img.no {
+        display: none;
+      }
+      .pic > .ic {
+        width: 34px;
+        height: 34px;
+      }
+      .k-pdf {
+        background: color-mix(in srgb, #d02a3a 14%, var(--s1));
+        color: var(--bad);
+      }
+      .k-zip {
+        background: color-mix(in srgb, #b07a00 18%, var(--s1));
+        color: color-mix(in srgb, #8a5f00 70%, var(--ink));
+      }
+      .k-doc {
+        background: color-mix(in srgb, #116bb5 15%, var(--s1));
+        color: color-mix(in srgb, #116bb5 70%, var(--ink));
+      }
+      .k-xls {
+        background: color-mix(in srgb, #137d41 15%, var(--s1));
+        color: var(--ok);
+      }
+      .k-ppt {
+        background: color-mix(in srgb, #c04909 15%, var(--s1));
+        color: var(--fusetx);
+      }
+      .k-aud {
+        background: color-mix(in srgb, #8a53a9 16%, var(--s1));
+        color: color-mix(in srgb, #8a53a9 70%, var(--ink));
+      }
+      .dir,
+      .play {
+        position: absolute;
+        display: grid;
+        place-items: center;
+        border-radius: 99px;
+        background: rgba(10, 12, 17, 0.62);
+        color: #fff;
+      }
+      .dir {
+        left: 6px;
+        top: 6px;
+        width: 20px;
+        height: 20px;
+      }
+      .dir .ic {
+        width: 12px;
+        height: 12px;
+      }
+      .play {
+        width: 38px;
+        height: 38px;
+      }
+      .play .ic {
+        width: 30px;
+        height: 30px;
+      }
+      .ov {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: rgba(10, 12, 17, 0.55);
+        color: #fff;
+        font-size: 19px;
+        font-weight: 750;
+      }
+      .tl .tx {
+        padding: 6px 9px 0;
+        min-width: 0;
+      }
+      .tl .nm {
+        display: block;
+        font-size: 13px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .tl .sz {
+        font-size: 12px;
+      }
+      .ta {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 7px 7px 8px;
+        min-height: 46px;
+      }
+      .pill.sm {
+        flex: 1;
+        min-height: 32px;
+        padding: 0 10px;
+        font-size: 13px;
+        background: color-mix(in srgb, var(--fusetx) 12%, var(--s1));
+        color: var(--fusetx);
+      }
+      .pill.sm .ic {
+        width: 16px;
+        height: 16px;
+      }
+      .sv {
+        width: 34px;
+        height: 34px;
+        background: var(--tidesoft);
+        color: var(--tide);
+      }
+      .sv.wide {
+        flex: 1;
+      }
+      .act .two {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 48px;
+        gap: 8px;
+      }
+      .act .two .round {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+      }
+    </style>
+  </head>
+  <body data-computer="{{computer}}">
+    <!-- Icons: Phosphor (MIT), bold. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-FileDoc" viewBox="0 0 256 256">
+        <path
+          d="M48,140H32a12,12,0,0,0-12,12v56a12,12,0,0,0,12,12H48a40,40,0,0,0,0-80Zm0,56H44V164h4a16,16,0,0,1,0,32Zm180.3-3.8a12,12,0,0,1,.37,17A34,34,0,0,1,204,220c-19.85,0-36-17.94-36-40s16.15-40,36-40a34,34,0,0,1,24.67,10.83,12,12,0,0,1-17.34,16.6A10.27,10.27,0,0,0,204,164c-6.5,0-12,7.33-12,16s5.5,16,12,16a10.27,10.27,0,0,0,7.33-3.43A12,12,0,0,1,228.3,192.2ZM128,140c-19.85,0-36,17.94-36,40s16.15,40,36,40,36-17.94,36-40S147.85,140,128,140Zm0,56c-6.5,0-12-7.33-12-16s5.5-16,12-16,12,7.33,12,16S134.5,196,128,196ZM48,120a12,12,0,0,0,12-12V44h76V92a12,12,0,0,0,12,12h48v4a12,12,0,0,0,24,0V88a12,12,0,0,0-3.51-8.48l-56-56A12,12,0,0,0,152,20H56A20,20,0,0,0,36,40v68A12,12,0,0,0,48,120ZM160,57l23,23H160Z"
+        />
+      </symbol>
+      <symbol id="i-FileXls" viewBox="0 0 256 256">
+        <path
+          d="M160,208a12,12,0,0,1-12,12H120a12,12,0,0,1-12-12V152a12,12,0,0,1,24,0v44h16A12,12,0,0,1,160,208ZM91,142.22A12,12,0,0,0,74.24,145L64,159.34,53.77,145a12,12,0,1,0-19.53,14l15,21-15,21A12,12,0,1,0,53.77,215L64,200.62,74.24,215A12,12,0,0,0,93.77,201l-15-21,15-21A12,12,0,0,0,91,142.22Zm122.53,32.05c-5.12-3.45-11.32-5.24-16.79-6.82a79.69,79.69,0,0,1-7.92-2.59c2.45-1.18,9.71-1.3,16.07.33A12,12,0,0,0,211,142a69,69,0,0,0-12-1.86c-9.93-.66-18,1.08-24.1,5.17a24.45,24.45,0,0,0-10.69,17.76c-1.1,8.74,2.49,16.27,10.11,21.19,4.78,3.09,10.36,4.7,15.75,6.26,3,.89,7.94,2.3,9.88,3.53a2.48,2.48,0,0,1-.21.71c-1.37,1.55-9.58,1.79-16.39-.06a12,12,0,1,0-6.46,23.11A63.75,63.75,0,0,0,193.1,220c6.46,0,13.73-1.17,19.73-5.15a24.73,24.73,0,0,0,10.95-18C225,187.53,221.33,179.53,213.51,174.27ZM36,108V40A20,20,0,0,1,56,20h96a12,12,0,0,1,8.49,3.51l56,56A12,12,0,0,1,220,88v20a12,12,0,1,1-24,0v-4H148a12,12,0,0,1-12-12V44H60v64a12,12,0,1,1-24,0ZM160,80h23L160,57Z"
+        />
+      </symbol>
+      <symbol id="i-FilePpt" viewBox="0 0 256 256">
+        <path
+          d="M232,152a12,12,0,0,1-12,12h-8v44a12,12,0,0,1-24,0V164h-8a12,12,0,0,1,0-24h40A12,12,0,0,1,232,152ZM92,172a32,32,0,0,1-32,32H56v4a12,12,0,0,1-24,0V152a12,12,0,0,1,12-12H60A32,32,0,0,1,92,172Zm-24,0a8,8,0,0,0-8-8H56v16h4A8,8,0,0,0,68,172Zm96,0a32,32,0,0,1-32,32h-4v4a12,12,0,0,1-24,0V152a12,12,0,0,1,12-12h16A32,32,0,0,1,164,172Zm-24,0a8,8,0,0,0-8-8h-4v16h4A8,8,0,0,0,140,172ZM36,108V40A20,20,0,0,1,56,20h96a12,12,0,0,1,8.49,3.52l56,56A12,12,0,0,1,220,88v20a12,12,0,0,1-24,0v-4H148a12,12,0,0,1-12-12V44H60v64a12,12,0,0,1-24,0ZM160,80h23L160,57Z"
+        />
+      </symbol>
+      <symbol id="i-FileAudio" viewBox="0 0 256 256">
+        <path
+          d="M96.59,124.91a12,12,0,0,0-13.08,2.6L63,148H44a12,12,0,0,0-12,12v40a12,12,0,0,0,12,12H63l20.48,20.48A12,12,0,0,0,104,224V136A12,12,0,0,0,96.59,124.91ZM80,195l-3.51-3.52A12,12,0,0,0,68,188H56V172H68a12,12,0,0,0,8.49-3.51L80,165Zm80-15a44.55,44.55,0,0,1-21.95,38.36A12,12,0,1,1,126,197.64a20.51,20.51,0,0,0,0-35.28,12,12,0,1,1,12.1-20.72A44.55,44.55,0,0,1,160,180ZM216.49,79.51l-56-56A12,12,0,0,0,152,20H56A20,20,0,0,0,36,40v72a12,12,0,0,0,24,0V44h76V92a12,12,0,0,0,12,12h48V212H180a12,12,0,0,0,0,24h20a20,20,0,0,0,20-20V88A12,12,0,0,0,216.49,79.51ZM160,57l23,23H160Z"
+        />
+      </symbol>
+      <symbol id="i-FileText" viewBox="0 0 256 256">
+        <path
+          d="M216.49,79.52l-56-56A12,12,0,0,0,152,20H56A20,20,0,0,0,36,40V216a20,20,0,0,0,20,20H200a20,20,0,0,0,20-20V88A12,12,0,0,0,216.49,79.52ZM160,57l23,23H160ZM60,212V44h76V92a12,12,0,0,0,12,12h48V212Zm112-80a12,12,0,0,1-12,12H96a12,12,0,0,1,0-24h64A12,12,0,0,1,172,132Zm0,40a12,12,0,0,1-12,12H96a12,12,0,0,1,0-24h64A12,12,0,0,1,172,172Z"
+        />
+      </symbol>
+      <symbol id="i-Package" viewBox="0 0 256 256">
+        <path
+          d="M225.6,62.64l-88-48.17a19.91,19.91,0,0,0-19.2,0l-88,48.17A20,20,0,0,0,20,80.19v95.62a20,20,0,0,0,10.4,17.55l88,48.17a19.89,19.89,0,0,0,19.2,0l88-48.17A20,20,0,0,0,236,175.81V80.19A20,20,0,0,0,225.6,62.64ZM128,36.57,200,76,178.57,87.73l-72-39.42Zm0,78.83L56,76,81.56,62l72,39.41ZM44,96.79l72,39.4v76.67L44,173.44Zm96,116.07V136.19l24-13.13V152a12,12,0,0,0,24,0V109.92l24-13.13v76.65Z"
+        />
+      </symbol>
+      <symbol id="i-PlayCircle" viewBox="0 0 256 256">
+        <path
+          d="M176,128a12,12,0,0,1-5.17,9.87l-52,36A12,12,0,0,1,100,164V92a12,12,0,0,1,18.83-9.87l52,36A12,12,0,0,1,176,128Zm60,0A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128Z"
+        />
+      </symbol>
+      <symbol id="i-ArrowSquareOut" viewBox="0 0 256 256">
+        <path
+          d="M228,104a12,12,0,0,1-24,0V69l-59.51,59.51a12,12,0,0,1-17-17L187,52H152a12,12,0,0,1,0-24h64a12,12,0,0,1,12,12Zm-44,24a12,12,0,0,0-12,12v64H52V84h64a12,12,0,0,0,0-24H48A20,20,0,0,0,28,80V208a20,20,0,0,0,20,20H176a20,20,0,0,0,20-20V140A12,12,0,0,0,184,128Z"
+        />
+      </symbol>
+      <symbol id="i-ArrowUp" viewBox="0 0 256 256">
+        <path
+          d="M208.49,120.49a12,12,0,0,1-17,0L140,69V216a12,12,0,0,1-24,0V69L64.49,120.49a12,12,0,0,1-17-17l72-72a12,12,0,0,1,17,0l72,72A12,12,0,0,1,208.49,120.49Z"
+        />
+      </symbol>
+      <symbol id="i-ArrowDown" viewBox="0 0 256 256">
+        <path
+          d="M208.49,152.49l-72,72a12,12,0,0,1-17,0l-72-72a12,12,0,0,1,17-17L116,187V40a12,12,0,0,1,24,0V187l51.51-51.52a12,12,0,0,1,17,17Z"
+        />
+      </symbol>
+      <symbol id="i-DownloadSimple" viewBox="0 0 256 256">
+        <path
+          d="M228,144v64a12,12,0,0,1-12,12H40a12,12,0,0,1-12-12V144a12,12,0,0,1,24,0v52H204V144a12,12,0,0,1,24,0Zm-108.49,8.49a12,12,0,0,0,17,0l40-40a12,12,0,0,0-17-17L140,115V32a12,12,0,0,0-24,0v83L96.49,95.51a12,12,0,0,0-17,17Z"
+        />
+      </symbol>
+      <symbol id="i-Check" viewBox="0 0 256 256">
+        <path
+          d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"
+        />
+      </symbol>
+      <symbol id="i-CheckCircle" viewBox="0 0 256 256">
+        <path
+          d="M176.49,95.51a12,12,0,0,1,0,17l-56,56a12,12,0,0,1-17,0l-24-24a12,12,0,1,1,17-17L112,143l47.51-47.52A12,12,0,0,1,176.49,95.51ZM236,128A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128Z"
+        />
+      </symbol>
+      <symbol id="i-Copy" viewBox="0 0 256 256">
+        <path
+          d="M216,28H88A12,12,0,0,0,76,40V76H40A12,12,0,0,0,28,88V216a12,12,0,0,0,12,12H168a12,12,0,0,0,12-12V180h36a12,12,0,0,0,12-12V40A12,12,0,0,0,216,28ZM156,204H52V100H156Zm48-48H180V88a12,12,0,0,0-12-12H100V52H204Z"
+        />
+      </symbol>
+      <symbol id="i-PaperPlaneTilt" viewBox="0 0 256 256">
+        <path
+          d="M230.14,25.86a20,20,0,0,0-19.57-5.11l-.22.07L18.44,79a20,20,0,0,0-3.06,37.25L99,157l40.71,83.65a19.81,19.81,0,0,0,18,11.38c.57,0,1.15,0,1.73-.07A19.82,19.82,0,0,0,177,237.56L235.18,45.65a1.42,1.42,0,0,0,.07-.22A20,20,0,0,0,230.14,25.86ZM156.91,221.07l-34.37-70.64,46-45.95a12,12,0,0,0-17-17l-46,46L34.93,99.09,210,46Z"
+        />
+      </symbol>
+      <symbol id="i-Images" viewBox="0 0 256 256">
+        <path
+          d="M160,88a16,16,0,1,1,16,16A16,16,0,0,1,160,88Zm76-32V160a20,20,0,0,1-20,20H204v20a20,20,0,0,1-20,20H40a20,20,0,0,1-20-20V88A20,20,0,0,1,40,68H60V56A20,20,0,0,1,80,36H216A20,20,0,0,1,236,56ZM180,180H80a20,20,0,0,1-20-20V92H44V196H180Zm-21.66-24L124,121.66,89.66,156ZM212,60H84v67.72l25.86-25.86a20,20,0,0,1,28.28,0L192.28,156H212Z"
+        />
+      </symbol>
+      <symbol id="i-FolderOpen" viewBox="0 0 256 256">
+        <path
+          d="M248.23,112.31A20,20,0,0,0,232,104H220V88a20,20,0,0,0-20-20H132L105.34,48a20.12,20.12,0,0,0-12-4H40A20,20,0,0,0,20,64V208a12,12,0,0,0,12,12H211.1a12,12,0,0,0,11.33-8l28.49-81.47.06-.17A20,20,0,0,0,248.23,112.31ZM92,68l28.8,21.6A12,12,0,0,0,128,92h68v12H69.77a20,20,0,0,0-18.94,13.58L44,137.15V68ZM202.59,196H48.89l23.72-68H226.37Z"
+        />
+      </symbol>
+      <symbol id="i-File" viewBox="0 0 256 256">
+        <path
+          d="M216.49,79.52l-56-56A12,12,0,0,0,152,20H56A20,20,0,0,0,36,40V216a20,20,0,0,0,20,20H200a20,20,0,0,0,20-20V88A12,12,0,0,0,216.49,79.52ZM160,57l23,23H160ZM60,212V44h76V92a12,12,0,0,0,12,12h48V212Z"
+        />
+      </symbol>
+      <symbol id="i-FilePdf" viewBox="0 0 256 256">
+        <path
+          d="M200,164v8h12a12,12,0,0,1,0,24H200v12a12,12,0,0,1-24,0V152a12,12,0,0,1,12-12h32a12,12,0,0,1,0,24ZM92,172a32,32,0,0,1-32,32H56v4a12,12,0,0,1-24,0V152a12,12,0,0,1,12-12H60A32,32,0,0,1,92,172Zm-24,0a8,8,0,0,0-8-8H56v16h4A8,8,0,0,0,68,172Zm100,8a40,40,0,0,1-40,40H112a12,12,0,0,1-12-12V152a12,12,0,0,1,12-12h16A40,40,0,0,1,168,180Zm-24,0a16,16,0,0,0-16-16h-4v32h4A16,16,0,0,0,144,180ZM36,108V40A20,20,0,0,1,56,20h96a12,12,0,0,1,8.49,3.52l56,56A12,12,0,0,1,220,88v20a12,12,0,0,1-24,0v-4H148a12,12,0,0,1-12-12V44H60v64a12,12,0,0,1-24,0ZM160,57V80h23Z"
+        />
+      </symbol>
+      <symbol id="i-FileZip" viewBox="0 0 256 256">
+        <path
+          d="M188,140H172a12,12,0,0,0-12,12v56a12,12,0,0,0,24,0v-4h4a32,32,0,0,0,0-64Zm0,40h-4V164h4a8,8,0,0,1,0,16Zm-48-28v56a12,12,0,0,1-24,0V152a12,12,0,0,1,24,0ZM96,208a12,12,0,0,1-12,12H52a12,12,0,0,1-10.42-17.95L63.32,164H52a12,12,0,0,1,0-24H84A12,12,0,0,1,94.42,158L72.68,196H84A12,12,0,0,1,96,208ZM216.49,79.52l-56-56A12,12,0,0,0,152,20H56A20,20,0,0,0,36,40v68a12,12,0,0,0,24,0V44h76V92a12,12,0,0,0,12,12h48v4a12,12,0,0,0,24,0V88A12,12,0,0,0,216.49,79.52ZM160,80V57l23,23Z"
+        />
+      </symbol>
+      <symbol id="i-FileVideo" viewBox="0 0 256 256">
+        <path
+          d="M216.49,79.51l-56-56A12,12,0,0,0,152,20H56A20,20,0,0,0,36,40v68a12,12,0,0,0,24,0V44h76V92a12,12,0,0,0,12,12h48V212a12,12,0,0,0,0,24h4a20,20,0,0,0,20-20V88A12,12,0,0,0,216.49,79.51ZM160,57l23,23H160Zm-1.91,84.69a12,12,0,0,0-11.92-.15L126.5,152.44A20,20,0,0,0,108,140H48a20,20,0,0,0-20,20v48a20,20,0,0,0,20,20h60a20,20,0,0,0,18.5-12.44l19.67,10.93A12,12,0,0,0,164,216V152A12,12,0,0,0,158.09,141.66ZM104,204H52V164h52Zm36-8.39-12-6.67v-9.88l12-6.67Z"
+        />
+      </symbol>
+      <symbol id="i-FileImage" viewBox="0 0 256 256">
+        <path
+          d="M114,145.34a12,12,0,0,0-20,0L79,167.82,72.3,157.73a12,12,0,0,0-20.07.17L13.91,217.51A12,12,0,0,0,24,236H152a12,12,0,0,0,10-18.66ZM46,212,62.5,186.3l6.55,9.81a12,12,0,0,0,20,0l15-22.48L129.58,212ZM216.49,79.51l-56-56A12,12,0,0,0,152,20H56A20,20,0,0,0,36,40v84a12,12,0,0,0,24,0V44h76V92a12,12,0,0,0,12,12h48V212a12,12,0,0,0,0,24h4a20,20,0,0,0,20-20V88A12,12,0,0,0,216.49,79.51ZM160,57l23,23H160Z"
+        />
+      </symbol>
+      <symbol id="i-Laptop" viewBox="0 0 256 256">
+        <path
+          d="M232,156h-4V72a28,28,0,0,0-28-28H56A28,28,0,0,0,28,72v84H24a12,12,0,0,0-12,12v24a28,28,0,0,0,28,28H216a28,28,0,0,0,28-28V168A12,12,0,0,0,232,156ZM52,72a4,4,0,0,1,4-4H200a4,4,0,0,1,4,4v84H52ZM220,192a4,4,0,0,1-4,4H40a4,4,0,0,1-4-4V180H220ZM156,96a12,12,0,0,1-12,12H112a12,12,0,0,1,0-24h32A12,12,0,0,1,156,96Z"
+        />
+      </symbol>
+      <symbol id="i-WifiHigh" viewBox="0 0 256 256">
+        <path
+          d="M144,204a16,16,0,1,1-16-16A16,16,0,0,1,144,204ZM239.61,83.91a176,176,0,0,0-223.22,0,12,12,0,1,0,15.23,18.55,152,152,0,0,1,192.76,0,12,12,0,1,0,15.23-18.55Zm-32.16,35.73a128,128,0,0,0-158.9,0,12,12,0,0,0,14.9,18.81,104,104,0,0,1,129.1,0,12,12,0,0,0,14.9-18.81ZM175.07,155.3a80.05,80.05,0,0,0-94.14,0,12,12,0,0,0,14.14,19.4,56,56,0,0,1,65.86,0,12,12,0,1,0,14.14-19.4Z"
+        />
+      </symbol>
+      <symbol id="i-WifiSlash" viewBox="0 0 256 256">
+        <path
+          d="M216.88,207.93a12,12,0,1,1-17.76,16.14L147.78,167.6a56.06,56.06,0,0,0-52.71,7.1,12,12,0,0,1-14.14-19.4,79.35,79.35,0,0,1,41.92-15.12L103.51,118.9a104.18,104.18,0,0,0-40.06,19.55,12,12,0,0,1-14.9-18.81A128.46,128.46,0,0,1,85.61,99.21l-17.31-19a151.14,151.14,0,0,0-36.68,22.28A12,12,0,1,1,16.39,83.91a175.52,175.52,0,0,1,35-22.38L39.12,48.07A12,12,0,1,1,56.88,31.93ZM128,188a16,16,0,1,0,16,16A16,16,0,0,0,128,188Zm64.55-49.55a12,12,0,0,0,14.9-18.81A127.27,127.27,0,0,0,170,99.05a12,12,0,0,0-7.87,22.67A103.62,103.62,0,0,1,192.55,138.45Zm47.06-54.54A176.33,176.33,0,0,0,128,44c-3.94,0-7.93.13-11.86.39a12,12,0,1,0,1.59,24c3.4-.23,6.86-.34,10.27-.34a152.24,152.24,0,0,1,96.38,34.46,12,12,0,1,0,15.23-18.55Z"
+        />
+      </symbol>
+      <symbol id="i-X" viewBox="0 0 256 256">
+        <path
+          d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"
+        />
+      </symbol>
+      <symbol id="i-WarningCircle" viewBox="0 0 256 256">
+        <path
+          d="M128,20A108,108,0,1,0,236,128,108.12,108.12,0,0,0,128,20Zm0,192a84,84,0,1,1,84-84A84.09,84.09,0,0,1,128,212Zm-12-80V80a12,12,0,0,1,24,0v52a12,12,0,0,1-24,0Zm28,40a16,16,0,1,1-16-16A16,16,0,0,1,144,172Z"
+        />
+      </symbol>
+      <symbol id="i-Tray" viewBox="0 0 256 256">
+        <path
+          d="M208,28H48A20,20,0,0,0,28,48V208a20,20,0,0,0,20,20H208a20,20,0,0,0,20-20V48A20,20,0,0,0,208,28Zm-4,24v92H179.31a19.86,19.86,0,0,0-14.14,5.86L147,168H109L90.83,149.86A19.86,19.86,0,0,0,76.69,144H52V52ZM52,204V168H75l18.14,18.14A19.86,19.86,0,0,0,107.31,192h41.38a19.86,19.86,0,0,0,14.14-5.86L181,168h23v36Z"
+        />
+      </symbol>
+      <symbol id="i-Info" viewBox="0 0 256 256">
+        <path
+          d="M108,84a16,16,0,1,1,16,16A16,16,0,0,1,108,84Zm128,44A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128Zm-72,36.68V132a20,20,0,0,0-20-20,12,12,0,0,0-4,23.32V168a20,20,0,0,0,20,20,12,12,0,0,0,4-23.32Z"
+        />
+      </symbol>
+      <symbol id="i-Camera" viewBox="0 0 256 256">
+        <path
+          d="M208,52H182.42L170,33.34A12,12,0,0,0,160,28H96a12,12,0,0,0-10,5.34L73.57,52H48A28,28,0,0,0,20,80V192a28,28,0,0,0,28,28H208a28,28,0,0,0,28-28V80A28,28,0,0,0,208,52Zm4,140a4,4,0,0,1-4,4H48a4,4,0,0,1-4-4V80a4,4,0,0,1,4-4H80a12,12,0,0,0,10-5.34L102.42,52h51.15L166,70.66A12,12,0,0,0,176,76h32a4,4,0,0,1,4,4ZM128,84a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,84Zm0,72a24,24,0,1,1,24-24A24,24,0,0,1,128,156Z"
+        />
+      </symbol>
+      <symbol id="i-ArrowLeft" viewBox="0 0 256 256">
+        <path
+          d="M228,128a12,12,0,0,1-12,12H69l51.52,51.51a12,12,0,0,1-17,17l-72-72a12,12,0,0,1,0-17l72-72a12,12,0,0,1,17,17L69,116H216A12,12,0,0,1,228,128Z"
+        />
+      </symbol>
+      <symbol id="i-ChatCircleText" viewBox="0 0 256 256">
+        <path
+          d="M172,108a12,12,0,0,1-12,12H96a12,12,0,0,1,0-24h64A12,12,0,0,1,172,108Zm-12,28H96a12,12,0,0,0,0,24h64a12,12,0,0,0,0-24Zm76-8A108,108,0,0,1,78.77,224.15L46.34,235A20,20,0,0,1,21,209.66l10.81-32.43A108,108,0,1,1,236,128Zm-24,0A84,84,0,1,0,55.27,170.06a12,12,0,0,1,1,9.81l-9.93,29.79,29.79-9.93a12.1,12.1,0,0,1,3.8-.62,12,12,0,0,1,6,1.62A84,84,0,0,0,212,128Z"
+        />
+      </symbol>
+      <symbol id="i-ArrowClockwise" viewBox="0 0 256 256">
+        <path
+          d="M244,56v48a12,12,0,0,1-12,12H184a12,12,0,1,1,0-24H201.1l-19-17.38c-.13-.12-.26-.24-.38-.37A76,76,0,1,0,127,204h1a75.53,75.53,0,0,0,52.15-20.72,12,12,0,0,1,16.49,17.45A99.45,99.45,0,0,1,128,228h-1.37A100,100,0,1,1,198.51,57.06L220,76.72V56a12,12,0,0,1,24,0Z"
+        />
+      </symbol>
+      <symbol id="i-Clock" viewBox="0 0 256 256">
+        <path
+          d="M128,20A108,108,0,1,0,236,128,108.12,108.12,0,0,0,128,20Zm0,192a84,84,0,1,1,84-84A84.09,84.09,0,0,1,128,212Zm68-84a12,12,0,0,1-12,12H128a12,12,0,0,1-12-12V72a12,12,0,0,1,24,0v44h44A12,12,0,0,1,196,128Z"
+        />
+      </symbol>
+      <symbol id="i-PencilSimple" viewBox="0 0 256 256">
+        <path
+          d="M230.14,70.54,185.46,25.85a20,20,0,0,0-28.29,0L33.86,149.17A19.85,19.85,0,0,0,28,163.31V208a20,20,0,0,0,20,20H92.69a19.86,19.86,0,0,0,14.14-5.86L230.14,98.82a20,20,0,0,0,0-28.28ZM91,204H52V165l84-84,39,39ZM192,103,153,64l18.34-18.34,39,39Z"
+        />
+      </symbol>
+    </svg>
+    <div class="app">
+      <header id="top"></header>
+      <section id="hero" aria-label="Send"></section>
+      <main class="side">
+        <div id="seg" class="seg" role="tablist" aria-label="From the computer"></div>
+        <div class="recv">
+          <section id="peek" aria-label="Latest text"></section>
+          <section id="files" aria-label="Files from the computer"></section>
+        </div>
+        <section class="chatv" aria-label="Chat">
+          <header id="chead"></header>
+          <div id="cjob"></div>
+          <div id="thread" role="log" aria-label="Messages" tabindex="0"></div>
+          <div id="cwarn"></div>
+          <div class="comp">
+            <p
+              id="long"
+              class="bad"
+              hidden
+              style="grid-column: 1/-1; color: var(--bad); font-weight: 640"
+            >
+              Up to 64 KB fits here. Send longer text as a file.
+            </p>
+            <label class="vh" for="say">Message</label
+            ><textarea
+              id="say"
+              name="message"
+              autocomplete="off"
+              rows="1"
+              placeholder="Message"
+            ></textarea
+            ><button class="snd" id="go" data-act="go" aria-label="Send">
+              <svg class="ic" aria-hidden="true"><use href="#i-PaperPlaneTilt" /></svg>
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+    <input
+      id="in-photos"
+      class="vh"
+      type="file"
+      accept="image/*,video/*"
+      multiple
+      tabindex="-1"
+      aria-hidden="true"
+    />
+    <input id="in-files" class="vh" type="file" multiple tabindex="-1" aria-hidden="true" />
+    <input
+      id="in-camera"
+      class="vh"
+      type="file"
+      accept="image/*"
+      capture="environment"
+      tabindex="-1"
+      aria-hidden="true"
+    />
+    <dialog id="info" aria-labelledby="it">
+      <div class="sheet">
+        <div class="you">
+          <div><span class="lbl">You show as</span><b id="youn"></b></div>
+          <button class="round" data-act="edit" aria-label="Change your name">
+            <svg class="ic" aria-hidden="true"><use href="#i-PencilSimple" /></svg>
+          </button>
+        </div>
+        <h2 id="it">About this page</h2>
+        <p>
+          It comes straight from {{computer}} over your Wi-Fi. Nothing to install. It isn’t
+          encrypted, so keep passwords off shared networks.
+        </p>
+        <p>It works while Fuselane is open there, and ends when sharing is turned off.</p>
+        <button class="pill" data-act="close">Close</button>
+      </div>
+    </dialog>
+    <dialog id="namedlg" aria-labelledby="nt">
+      <form class="sheet" id="nf">
+        <h2 id="nt"><label for="nmi">Your name</label></h2>
+        <input
+          id="nmi"
+          name="name"
+          class="inp"
+          maxlength="24"
+          autocomplete="given-name"
+          autocapitalize="words"
+          enterkeyhint="done"
+          placeholder="Name"
+        />
+        <p class="pv">Shows as <b id="pv"></b></p>
+        <p id="nerr" role="alert" style="color: var(--bad)"></p>
+        <button class="pill go" type="submit" id="nsave">Save</button
+        ><button class="pill" type="button" data-act="skip">Skip</button>
+      </form>
+    </dialog>
+    <div id="live" class="vh" role="status"></div>
+    <script>
+      const base = '{{base}}',
+        PC = document.body.dataset.computer
+      const $ = (s) => document.querySelector(s)
+      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
+      const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`
+      const size = (n) => {
+        const u = ['B', 'KB', 'MB', 'GB', 'TB']
+        let i = 0
+        while (n >= 1024 && i < 4) {
+          n /= 1024
+          i++
+        }
+        return (i ? n.toFixed(1) : n) + ' ' + u[i]
+      }
+      const ext = (n) => ((/\.([^.]+)$/.exec(n) || [])[1] || '').toLowerCase()
+      // Its icon, its colour, and whether a browser shows it by itself.
+      const KINDS = [
+        ['jpg jpeg png gif webp avif heic heif', 'FileImage', 'img', true],
+        ['mp4 m4v mov webm', 'FileVideo', 'vid', true],
+        ['mkv avi', 'FileVideo', 'vid', false],
+        ['mp3 m4a aac wav', 'FileAudio', 'aud', true],
+        ['flac ogg opus', 'FileAudio', 'aud', false],
+        ['pdf', 'FilePdf', 'pdf', true],
+        ['txt md csv log', 'FileText', 'txt', true],
+        ['doc docx pages rtf odt', 'FileDoc', 'doc', false],
+        ['xls xlsx numbers ods', 'FileXls', 'xls', false],
+        ['ppt pptx key odp', 'FilePpt', 'ppt', false],
+        ['zip rar 7z gz tar', 'FileZip', 'zip', false],
+        ['dmg pkg exe msi apk deb', 'Package', 'app', false],
+      ]
+      const kind = (n) => {
+        const k = KINDS.find((x) => x[0].split(' ').includes(ext(n)))
+        return k ? { icon: k[1], kind: k[2], shows: k[3] } : { icon: 'File', kind: 'oth' }
+      }
+      const clock = (ms) =>
+        new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+      // Only http(s) links, and every piece is escaped.
+      const link = (x) =>
+        x
+          .split(/(https?:\/\/[^\s<>"]+)/)
+          .map((p, i) =>
+            i % 2
+              ? `<a href="${esc(p)}" target="_blank" rel="noreferrer noopener">${esc(p)}</a>`
+              : esc(p),
+          )
+          .join('')
+      const plural = (n) => (n === 1 ? '1 file' : n + ' files')
+
+      const S = {
+        conn: 'wait',
+        files: null,
+        chat: null,
+        sent: [],
+        tab: 'all',
+        name: '',
+        model: 'Phone',
+        all: false,
+        send: null,
+        seen: 0,
+        copied: null,
+      }
+      const msgs = new Map() // from the computer, by number
+      const KEEP = 200,
+        KEEP_CHARS = 1 << 20
+      // The newest messages only, like the computer keeps.
+      function keep(m) {
+        msgs.set(m.n, m)
+        const all = [...msgs.values()].sort((a, b) => b.n - a.n)
+        let chars = 0
+        all.forEach((x, i) => {
+          chars += x.text.length
+          if (i >= KEEP || (chars > KEEP_CHARS && i)) msgs.delete(x.n)
+        })
+      }
+      const mine = [] // texts not confirmed yet: {id, text, at, state}
+      const open = new Set() // long messages shown in full
+      let last = 0,
+        misses = 0,
+        ended = false,
+        timer = 0,
+        gen = 0
+      try {
+        S.seen = +sessionStorage.getItem('fuselane-seen' + base) || 0
+      } catch {}
+
+      /* ---- the connection ---- */
+      const post = (path, body, type) => {
+        const late = new AbortController(),
+          alarm = setTimeout(() => late.abort(), 15_000)
+        return fetch(base + path, {
+          method: 'POST',
+          headers: { 'content-type': type },
+          body,
+          signal: late.signal,
+        }).finally(() => clearTimeout(alarm))
+      }
+      // One at a time: a second poll may ask while the first join is on its way.
+      let joining = null,
+        fresh = false, // joined, and no poll has worked since
+        whom = 0 // goes up when the computer sees someone new here
+      const join = () => (joining ||= joinOnce().finally(() => (joining = null)))
+      async function joinOnce() {
+        const r = await post(
+          '/join',
+          JSON.stringify({ touch: navigator.maxTouchPoints > 1 }),
+          'application/json',
+        )
+        if (!r.ok) return stopIf(r)
+        const j = await r.json()
+        S.name = j.name
+        S.model = j.model
+        fresh = true
+        if (j.new) {
+          // Someone new to the computer: nothing from before belongs to it.
+          whom++
+          msgs.clear()
+          mine.length = 0
+          last = 0
+          S.seen = 0
+          S.chat = null
+          S.sent = []
+          S.files = null
+          if (!document.querySelector('dialog[open]')) ask()
+        }
+        return true
+      }
+      async function stopIf(r) {
+        if (r.status === 410)
+          end(PC + ' removed this phone', 'To come back, scan the new code there.')
+        else if (r.status === 404) end('This page has ended', 'Scan the code on ' + PC + ' again.')
+        else if (r.status === 429) end('Too many phones', await r.text())
+        else if (r.status === 401 && fresh)
+          end('Cookies are off', 'Allow cookies for this page, then reload it.')
+        else return true
+        return false
+      }
+      async function poll() {
+        clearTimeout(timer)
+        const g = ++gen,
+          late = new AbortController(),
+          alarm = setTimeout(() => late.abort(), 8000),
+          asked = Date.now()
+        try {
+          const r = await fetch(base + '/poll?after=' + last, {
+            cache: 'no-store',
+            signal: late.signal,
+          })
+          if (g !== gen || ended) return
+          if (r.status === 401 && !fresh) {
+            // The first time, or the computer has let this phone go since.
+            if ((await join()) && !ended) return poll()
+          } else if (!r.ok) {
+            await stopIf(r)
+            if (g !== gen || ended) return
+          } else {
+            const j = await r.json()
+            if (g !== gen || ended) return
+            fresh = false
+            misses = 0
+            S.conn = 'ok'
+            S.name = j.name
+            S.model = j.model
+            // Put together with what this phone was before: read it all again.
+            if (S.chat !== null && S.chat !== j.chat) {
+              S.chat = j.chat
+              msgs.clear()
+              last = 0
+              return poll()
+            }
+            S.chat = j.chat
+            S.files = j.files
+            // A file that arrived while this was asked isn't in it yet.
+            const fresher = S.sent.filter(
+              (x) => here.get(x.id)?.at > asked && !j.sent.some((y) => y.id === x.id),
+            )
+            S.sent = [...fresher, ...j.sent]
+            // Let go of files that aren't listed anymore (a fresh one may not be yet).
+            const listed = new Set(j.sent.map((x) => x.id))
+            for (const [id, x] of here)
+              if (!listed.has(id) && Date.now() - x.at > 30_000) {
+                if (x.url) URL.revokeObjectURL(x.url)
+                here.delete(id)
+              }
+            for (const m of j.messages) {
+              keep(m)
+              last = Math.max(last, m.n)
+            }
+            if (chatOpen()) read()
+          }
+        } catch {
+          if (g !== gen || ended) return
+          if (++misses > 1) S.conn = 'off'
+        } finally {
+          clearTimeout(alarm)
+        }
+        if (ended) return
+        render()
+        timer = setTimeout(poll, document.hidden ? 6000 : 2500)
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !ended) poll()
+      })
+      function end(title, text) {
+        ended = true
+        clearTimeout(timer)
+        document.querySelectorAll('dialog[open]').forEach((d) => d.close())
+        document.body.classList.remove('chat')
+        const p = document.createElement('main')
+        p.className = 'gonepg'
+        p.innerHTML = ic('WifiSlash') + '<h1></h1><p></p>'
+        p.querySelector('h1').textContent = title
+        p.querySelector('p').textContent = text
+        document.querySelector('.app').replaceWith(p)
+      }
+
+      /* ---- sending files ---- */
+      let xhr = null
+      const queue = [] // picked while something was going
+      const here = new Map() // what this page sent: id → {url, pic}
+      const pics = new WeakMap() // a file's small picture, once made
+      function start(files) {
+        if (!files.length) return
+        if (S.send && S.send.phase === 'sending') {
+          queue.push(files)
+          return render()
+        }
+        // Files a stop left behind stay to be sent, after these.
+        sendAll(files, S.send && S.send.phase === 'bad' ? S.send : null)
+      }
+      async function sendAll(files, held = null) {
+        const total = files.reduce((n, f) => n + f.size, 0)
+        // One selection is one batch: the computer shows it as a single tile.
+        const batch = Math.random().toString(36).slice(2, 12) + Date.now().toString(36)
+        const s = (S.send = { phase: 'sending', i: 1, n: files.length, p: 0, rest: files, why: '' })
+        let before = 0
+        render()
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i]
+          s.i = i + 1
+          s.now = f
+          picture(f).then(render)
+          render()
+          const why = await new Promise((done) => {
+            const x = (xhr = new XMLHttpRequest())
+            x.open(
+              'POST',
+              `${base}/upload?name=${encodeURIComponent(f.name)}&batch=${batch}&i=${i}&n=${files.length}&bytes=${total}`,
+            )
+            // Nothing moved for a minute: it's kept to send again.
+            let stall = 0
+            const alive = () => {
+              clearTimeout(stall)
+              stall = setTimeout(() => {
+                done('It stopped moving.')
+                x.abort()
+              }, 60_000)
+            }
+            alive()
+            x.onloadend = () => clearTimeout(stall)
+            x.upload.onprogress = (e) => {
+              alive()
+              s.p = total ? Math.min(1, (before + e.loaded) / total) : 1
+              paint()
+            }
+            x.onload = () => {
+              if (x.status !== 200) return done(x.responseText || 'It didn’t arrive.')
+              try {
+                const j = JSON.parse(x.responseText)
+                here.set(j.id, { file: f, url: '', at: Date.now() })
+                S.sent = [j, ...S.sent.filter((y) => y.id !== j.id)]
+              } catch {}
+              done('')
+            }
+            x.onerror = () => done('It didn’t arrive.')
+            x.onabort = () => done('stop')
+            x.send(f)
+          })
+          xhr = null
+          if (ended) return
+          if (why === 'stop') {
+            S.send = held
+            queue.length = 0
+            return render()
+          }
+          if (why) {
+            s.phase = 'bad'
+            s.why = why
+            const later = [...queue.splice(0).flat(), ...(held ? held.rest : [])]
+            s.rest = [...files.slice(i), ...later]
+            s.n += later.length
+            s.sent = i
+            return render()
+          }
+          before += f.size
+        }
+        const more = queue.splice(0).flat()
+        if (more.length) return sendAll(more, held)
+        if (held) {
+          S.send = held
+          return render()
+        }
+        s.phase = 'done'
+        s.p = 1
+        render()
+        // Said for a moment; the page itself never changes.
+        setTimeout(() => {
+          if (S.send === s) {
+            S.send = null
+            render()
+          }
+        }, 2500)
+      }
+      // A small picture of a photo or a video's first moment, made on the phone.
+      function picture(f) {
+        if (pics.has(f)) return Promise.resolve()
+        pics.set(f, '')
+        const k = kind(f.name).kind
+        if (k !== 'img' && k !== 'vid') return Promise.resolve()
+        const url = URL.createObjectURL(f)
+        return new Promise((done) => {
+          const el = document.createElement(k === 'img' ? 'img' : 'video')
+          const end = () => {
+            clearTimeout(late)
+            el.removeAttribute('src')
+            URL.revokeObjectURL(url)
+            done()
+          }
+          const late = setTimeout(end, 6000)
+          const draw = () => {
+            try {
+              const w = el.naturalWidth || el.videoWidth,
+                h = el.naturalHeight || el.videoHeight,
+                z = Math.min(1, 320 / Math.max(w, h)),
+                c = document.createElement('canvas')
+              c.width = Math.max(1, w * z)
+              c.height = Math.max(1, h * z)
+              c.getContext('2d').drawImage(el, 0, 0, c.width, c.height)
+              pics.set(f, c.toDataURL('image/jpeg', 0.75))
+            } catch {}
+            end()
+          }
+          el.onerror = end
+          if (k === 'img') el.onload = draw
+          else {
+            el.muted = true
+            el.playsInline = true
+            el.preload = 'auto'
+            el.onloadeddata = () => {
+              el.onseeked = draw
+              el.currentTime = Math.min(0.2, (el.duration || 1) / 2)
+            }
+          }
+          el.src = url
+          if (k === 'vid') el.load()
+        })
+      }
+
+      /* ---- the chat ---- */
+      const thread = () => [
+        ...[...msgs.values()]
+          .sort((a, b) => a.n - b.n)
+          .map((m) => ({ id: 'n' + m.n, w: m.from, text: m.text, at: m.at, state: 'ok' })),
+        ...mine.map((m) => ({ ...m, w: 'me' })),
+      ]
+      const unread = () => [...msgs.values()].filter((m) => m.from === 'pc' && m.n > S.seen).length
+      function read() {
+        if (last <= S.seen) return
+        S.seen = last
+        try {
+          sessionStorage.setItem('fuselane-seen' + base, S.seen)
+        } catch {}
+      }
+      async function deliver(m) {
+        m.state = 'wait'
+        const as = whom
+        render()
+        try {
+          const r = await post('/text?id=' + m.id, m.text, 'text/plain; charset=utf-8')
+          if (as !== whom) return
+          if (!r.ok) {
+            if (await stopIf(r)) {
+              m.state = 'bad'
+              m.why = await r.text()
+            }
+          } else {
+            const j = await r.json()
+            if (as !== whom) return
+            keep(j)
+            if (mine.includes(m)) mine.splice(mine.indexOf(m), 1)
+          }
+        } catch {
+          m.state = 'bad'
+          m.why = ''
+        }
+        if (!ended) {
+          render()
+          bottom()
+        }
+      }
+      let count = 0
+      function send() {
+        const box = $('#say'),
+          text = box.value
+        if (!text.trim()) return
+        box.value = ''
+        fit()
+        const m = {
+          id: 'm' + Math.random().toString(36).slice(2, 10) + ++count,
+          text,
+          at: Date.now(),
+          state: 'wait',
+        }
+        mine.push(m)
+        deliver(m)
+        bottom()
+      }
+      const bytesOf = (s) => new TextEncoder().encode(s).length
+      function fit() {
+        const v = $('#say').value,
+          long = bytesOf(v) > 65536
+        $('#go').disabled = !v.trim() || long
+        $('#long').hidden = !long
+      }
+      function copy(text) {
+        // The page is plain HTTP, where browsers hide the clipboard API.
+        const d = document.createElement('textarea')
+        d.value = text
+        d.readOnly = true
+        d.style.cssText = 'position:fixed;opacity:0;font-size:16px'
+        document.body.append(d)
+        d.select()
+        d.setSelectionRange(0, text.length)
+        let ok = false
+        try {
+          ok = document.execCommand('copy')
+        } catch {}
+        d.remove()
+        return ok
+      }
+
+      /* ---- drawing ---- */
+      const ring = (c) =>
+        `<svg class="ring ${c}" viewBox="0 0 200 200" aria-hidden="true">${Array.from({ length: 60 }, (_, i) => `<rect x="98.2" y="4" width="3.6" height="16" rx="1.8" transform="rotate(${i * 6} 100 100)"/>`).join('')}</svg>`
+      const conn = () =>
+        S.conn === 'ok'
+          ? `<span class="stat">${ic('WifiHigh')}Connected</span>`
+          : S.conn === 'off'
+            ? `<span class="stat off">${ic('WifiSlash')}Can’t reach it</span>`
+            : `<span class="stat wait">${ic('WifiHigh')}Connecting…</span>`
+      const cp = (m) =>
+        `<button class="cp${S.copied === m.id ? ' done' : ''}" data-act="cp" data-i="${m.id}" aria-label="${S.copied === m.id ? 'Copied' : 'Copy message'}">${ic(S.copied === m.id ? 'Check' : 'Copy')}</button>`
+      const line = () => {
+        const s = S.send
+        return !s
+          ? ''
+          : s.phase === 'sending'
+            ? s.n === 1
+              ? 'Sending'
+              : `Sending ${s.i} of ${s.n}`
+            : s.phase === 'done'
+              ? s.n === 1
+                ? 'Sent'
+                : s.n + ' files sent'
+              : s.n === 1
+                ? s.why
+                : `${s.why} ${s.sent} of ${s.n} sent.`
+      }
+      const tile = ({ f, out, going }) => {
+        const k = kind(f.name),
+          mine = out ? here.get(f.id) : null,
+          file = going || mine?.file,
+          pic = out
+            ? file && pics.get(file)
+            : k.kind === 'img' && f.size < 15 << 20
+              ? `${base}/view/${encodeURIComponent(f.id)}`
+              : ''
+        if (mine && k.shows && !mine.url) mine.url = URL.createObjectURL(mine.file)
+        const look = going
+          ? ''
+          : out
+            ? mine?.url
+            : k.shows
+              ? `${base}/view/${encodeURIComponent(f.id)}`
+              : ''
+        return `<li class="tl"><div class="pic k-${k.kind}">${ic(k.icon)}${pic ? `<img src="${esc(pic)}" alt="" loading="lazy">${k.kind === 'vid' ? `<span class="play">${ic('PlayCircle')}</span>` : ''}` : ''}<span class="dir">${ic(out ? 'ArrowUp' : 'ArrowDown')}</span>${going ? '<span class="ov" data-pct></span>' : ''}</div><div class="tx"><div class="nm" translate="no">${esc(f.name)}</div><div class="sz">${going ? 'Sending' : (out ? 'Sent, ' : '') + size(f.size)}</div></div>${going || (out && !look) ? '' : `<div class="ta">${look ? `<a class="btn pill sm" href="${esc(look)}" target="_blank" rel="noopener" aria-label="View ${esc(f.name)}">${ic('ArrowSquareOut')}View</a>` : ''}${out ? '' : `<a class="btn cp sv${look ? '' : ' wide'}" href="${base}/file/${encodeURIComponent(f.id)}" download="${esc(f.name)}" aria-label="Save ${esc(f.name)}">${ic('DownloadSimple')}</a>`}</div>`}</li>`
+      }
+      const bubble = (m, i, T) => {
+        const a = T[i - 1],
+          z = T[i + 1],
+          fin = !z || z.w !== m.w,
+          big = m.text.length > 180,
+          clip = big && !open.has(m.id)
+        return `<li class="m ${m.w}${!a || a.w !== m.w ? ' first' : ''}${fin ? ' last' : ''}${m.state === 'bad' ? ' bad' : ''}"><div class="bl"><p translate="no"${clip ? ' class="clip"' : ''}>${link(m.text)}</p>${big ? `<button class="mr" data-act="more" data-i="${m.id}" aria-expanded="${!clip}">${clip ? 'More' : 'Less'}</button>` : ''}</div>${m.state === 'bad' ? `<button class="cp re" data-act="again" data-i="${m.id}" aria-label="Send again">${ic('ArrowClockwise')}</button>` : cp(m)}${fin || m.state === 'bad' ? `<span class="tm">${m.state === 'bad' ? 'Not sent' + (m.why ? '. ' + esc(m.why) : '') : m.state === 'wait' ? ic('Clock') + 'Sending' : (m.w === 'me' ? ic('Check') : '') + clock(m.at)}</span>` : ''}</li>`
+      }
+      const R = {
+        top: () =>
+          `<svg class="mark" viewBox="50 110 412 292" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-width="36"><path d="M70 150C180 150 220 256 300 256" stroke="var(--l1)"/><path d="M70 256H300" stroke="var(--l2)"/><path d="M70 362C180 362 220 256 300 256" stroke="var(--l3)"/><path d="M300 256H442" stroke="var(--fusetx)" stroke-width="48"/></g></svg><span class="sp"></span>${conn()}<button class="round" data-act="info" aria-label="About this page">${ic('Info')}</button>`,
+        // The same page always: only the ring and its button say what's going on.
+        hero: () => {
+          const s = S.send,
+            u = unread(),
+            off = S.conn === 'off' && !(s && s.phase === 'sending')
+          let c = '',
+            m = `<div class="mid">${ic('Laptop')}<h1>${esc(PC)}</h1></div>`,
+            go = `<button class="pill go" data-act="photos">${ic('Images')}Send photos</button>`
+          if (s && s.phase === 'sending') {
+            m =
+              '<div class="mid"><span class="big" data-pct></span><span data-line aria-live="polite"></span></div>'
+            go = `<button class="pill go stop" data-act="stop">${ic('X')}Stop</button>`
+          } else if (off) {
+            c = 'bad'
+            m = `<div class="mid bad">${ic('WifiSlash')}<h1>Can’t reach ${esc(PC)}</h1></div>`
+            go = '<button class="pill go" data-act="retry">Try again</button>'
+          } else if (s && s.phase === 'done') {
+            c = 'done'
+            m = `<div class="mid ok">${ic('CheckCircle')}<h1 data-line role="status"></h1></div>`
+          } else if (s) {
+            c = 'bad'
+            m = `<div class="mid bad">${ic('WarningCircle')}<span data-line role="status"></span></div>`
+            go = `<div class="two"><button class="pill go" data-act="rest">${s.sent ? 'Send the rest' : 'Try again'}</button><button class="round" data-act="clear" aria-label="Dismiss">${ic('X')}</button></div>`
+          }
+          return `<div class="core">${ring(c)}${m}</div><div class="act">${go}<button class="t" data-act="files">${ic('FolderOpen')}Files</button><button class="t" data-act="camera">${ic('Camera')}Camera</button><button class="t" data-act="chat">${ic('ChatCircleText')}Chat${u ? `<span class="bdg">${u}<span class="vh"> new</span></span>` : ''}</button></div>`
+        },
+        peek: () => {
+          const m = thread()
+            .filter((x) => x.w === 'pc')
+            .pop()
+          return m
+            ? `<div class="pk"><button class="op" data-act="chat" aria-label="Latest text: ${esc(m.text.slice(0, 80))}. Open chat">${ic('ChatCircleText')}<span class="tx">${esc(m.text.slice(0, 200))}</span></button>${cp(m)}</div>`
+            : ''
+        },
+        files: () => {
+          if (!S.files) return '<div class="sk"></div>'
+          const s = S.send,
+            going =
+              s && s.phase === 'sending' && s.now
+                ? [{ f: { name: s.now.name, size: s.now.size }, out: true, going: s.now }]
+                : [],
+            got = S.files.map((f) => ({ f, out: false })).reverse(),
+            gone = [...going, ...S.sent.map((f) => ({ f, out: true }))],
+            all = [...going, ...got, ...gone.slice(going.length)]
+          if (!all.length) return `<div class="none">${ic('Tray')}Nothing yet</div>`
+          const L = S.tab === 'in' ? got : S.tab === 'out' ? gone : all,
+            some = S.all || L.length <= 12 ? L : L.slice(0, 8)
+          return `<div class="tabs3">${[
+            ['all', 'All', all.length],
+            ['in', 'Received', got.length],
+            ['out', 'Sent', gone.length],
+          ]
+            .map(
+              ([k, l, n]) =>
+                `<button data-act="tab" data-i="${k}" aria-pressed="${S.tab === k}">${l} ${n}</button>`,
+            )
+            .join(
+              '',
+            )}</div>${L.length ? `<ul class="tg">${some.map(tile).join('')}</ul>` : `<div class="none">${ic('Tray')}Nothing yet</div>`}${L.length > 12 ? `<button class="pill more" data-act="all" aria-expanded="${S.all}">${S.all ? 'Show fewer' : 'Show all ' + plural(L.length)}</button>` : ''}`
+        },
+        seg: () =>
+          [
+            ['files', 'Files', S.files ? S.files.length + S.sent.length : 0],
+            ['chat', 'Chat', unread()],
+          ]
+            .map(
+              ([k, l, n]) =>
+                `<button role="tab" aria-selected="${(k === 'chat') === chatOpen()}" tabindex="${(k === 'chat') === chatOpen() ? 0 : -1}" data-act="${k === 'chat' ? 'chat' : 'home'}">${l}${n ? `<span class="bdg">${n}</span>` : ''}</button>`,
+            )
+            .join(''),
+        chead: () =>
+          `<button class="round" data-act="home" aria-label="Back">${ic('ArrowLeft')}</button><h1>${esc(PC)}</h1>${conn()}`,
+        cjob: () =>
+          S.send && S.send.phase === 'sending'
+            ? '<button class="job" data-act="home"><span data-line></span><span data-pct></span><span class="bar"><i data-bar></i></span></button>'
+            : '',
+        thread: () => {
+          const T = thread()
+          return T.length
+            ? `<ul>${T.map(bubble).join('')}</ul>`
+            : `<div class="none">${ic('ChatCircleText')}${S.conn === 'wait' ? 'Connecting…' : 'No messages yet'}</div>`
+        },
+        cwarn: () =>
+          S.conn === 'off'
+            ? '<div class="warn"><span>Is Fuselane still open?</span><button class="pill" data-act="retry">Try again</button></div>'
+            : '',
+      }
+      const was = {}
+      function render() {
+        if (ended) return
+        const t = $('#thread'),
+          stick = t.scrollHeight - t.scrollTop - t.clientHeight < 80
+        for (const k in R) {
+          const h = R[k]()
+          if (was[k] === h) continue
+          was[k] = h
+          const el = document.getElementById(k),
+            f = el.contains(document.activeElement) ? document.activeElement.dataset : null
+          el.innerHTML = h
+          if (f && f.act)
+            el.querySelector(`[data-act="${f.act}"]${f.i ? `[data-i="${f.i}"]` : ''}`)?.focus({
+              preventScroll: true,
+            })
+        }
+        $('#youn').textContent = S.name
+        if (stick) bottom()
+        paint()
+      }
+      function paint() {
+        const s = S.send,
+          p = s ? s.p : 0
+        document.querySelectorAll('[data-bar]').forEach((e) => e.style.setProperty('--p', p))
+        document.querySelectorAll('[data-pct]').forEach((e) => {
+          e.textContent = Math.floor(p * 100) + '%'
+        })
+        document.querySelectorAll('[data-line]').forEach((e) => {
+          const l = line()
+          if (e.textContent !== l) e.textContent = l
+        })
+        document
+          .querySelectorAll('.ring')
+          .forEach((r) => [...r.children].forEach((x, i) => x.classList.toggle('on', i < p * 60)))
+      }
+      const bottom = () => {
+        const t = $('#thread')
+        t.scrollTop = t.scrollHeight
+      }
+      const chatOpen = () => location.hash === '#chat'
+      const wide = () => matchMedia('(min-width:760px) and (min-height:501px)').matches
+      function view() {
+        if (ended) return
+        document.body.classList.toggle('chat', chatOpen())
+        if (chatOpen()) read()
+        render()
+        if (chatOpen()) bottom()
+      }
+      let pushed = false
+      addEventListener('hashchange', view)
+
+      /* ---- the name ---- */
+      const shows = (v) => (v ? v + '’s ' + S.model : S.model)
+      function ask() {
+        $('#nmi').value = ''
+        preview()
+        $('#namedlg').showModal()
+      }
+      function preview() {
+        const v = $('#nmi').value.trim()
+        $('#pv').textContent = shows(v)
+        $('#nsave').disabled = !v
+        $('#nerr').textContent = ''
+      }
+      $('#nmi').addEventListener('input', preview)
+      $('#nf').addEventListener('submit', async (e) => {
+        e.preventDefault()
+        try {
+          const r = await post(
+            '/name',
+            JSON.stringify({ name: $('#nmi').value }),
+            'application/json',
+          )
+          if (!r.ok) {
+            if (await stopIf(r)) $('#nerr').textContent = await r.text()
+            return
+          }
+          S.name = (await r.json()).name
+          $('#namedlg').close()
+          render()
+        } catch {
+          $('#nerr').textContent = 'The computer can’t be reached. Is Fuselane still open?'
+        }
+      })
+
+      /* ---- taps ---- */
+      document.addEventListener('change', (e) => {
+        if (e.target.type === 'file') {
+          const f = [...e.target.files]
+          start(f)
+          e.target.value = ''
+        }
+      })
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-act]')
+        if (!b) return
+        const a = b.dataset.act,
+          i = b.dataset.i
+        if (a === 'photos' || a === 'files' || a === 'camera') $('#in-' + a).click()
+        if (a === 'tab') {
+          S.tab = i
+          render()
+        }
+        if (a === 'all') {
+          S.all = !S.all
+          render()
+        }
+        if (a === 'info') $('#info').showModal()
+        if (a === 'close' || a === 'skip') b.closest('dialog').close()
+        if (a === 'edit') {
+          $('#info').close()
+          ask()
+        }
+        if (a === 'stop' && xhr) xhr.abort()
+        if (a === 'clear') {
+          S.send = null
+          render()
+        }
+        if (a === 'rest') {
+          const f = S.send.rest
+          S.send = null
+          start(f)
+        }
+        if (a === 'retry') {
+          S.conn = 'wait'
+          misses = 1
+          render()
+          poll()
+        }
+        if (a === 'chat') {
+          pushed = !chatOpen()
+          location.hash = 'chat'
+          if (wide()) setTimeout(() => $('#say').focus(), 30)
+        }
+        if (a === 'home') {
+          if (pushed && !wide()) {
+            pushed = false
+            history.back()
+          } else (history.replaceState(null, '', base), view())
+        }
+        if (a === 'more') {
+          open.has(i) ? open.delete(i) : open.add(i)
+          render()
+        }
+        if (a === 'again') {
+          const m = mine.find((x) => x.id === i)
+          if (m) deliver(m)
+        }
+        if (a === 'go') send()
+        if (a === 'cp') {
+          const m = thread().find((x) => x.id === i)
+          if (!m) return
+          const ok = copy(m.text)
+          $('#live').textContent = ok ? 'Copied' : 'Press and hold the message to copy it'
+          if (ok) {
+            S.copied = i
+            render()
+            setTimeout(() => {
+              if (S.copied === i) {
+                S.copied = null
+                $('#live').textContent = ''
+                render()
+              }
+            }, 1400)
+          }
+        }
+      })
+      // A picture that can't be shown leaves its icon.
+      document.addEventListener(
+        'error',
+        (e) => {
+          if (e.target.tagName === 'IMG') e.target.classList.add('no')
+        },
+        true,
+      )
+      $('#seg').addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        $('#seg [aria-selected="false"]').click()
+        setTimeout(() => $('#seg [aria-selected="true"]').focus(), 60)
+      })
+      $('#say').addEventListener('input', fit)
+      $('#say').addEventListener('keydown', (e) => {
+        if (
+          e.key === 'Enter' &&
+          !e.shiftKey &&
+          !e.isComposing &&
+          matchMedia('(pointer:fine)').matches
+        ) {
+          e.preventDefault()
+          if (!$('#go').disabled) send()
+        }
+      })
+      // The chat fills exactly what can be seen. On iOS the keyboard doesn't resize
+      // the page: it covers the bottom and pushes the page up by `offsetTop`.
+      const vv = window.visualViewport
+      if (vv) {
+        const place = () => {
+          const r = document.documentElement.style
+          r.setProperty('--vh', vv.height + 'px')
+          r.setProperty('--vt', vv.offsetTop + 'px')
+          if (chatOpen() && !ended) bottom()
+        }
+        vv.addEventListener('resize', place)
+        vv.addEventListener('scroll', place)
+      }
+      fit()
+      view()
+      poll()
+    </script>
+  </body>
+</html>

@@ -1,13 +1,16 @@
 //! The phone page (B8.12): for a phone without an app, a small page served
 //! over plain HTTP on the local network (phones warn about self-signed
 //! certificates). The random token in the link is the permission: only someone
-//! who saw the QR code can open it. The phone sends files to this computer and
-//! saves files offered to it. Nothing here is reachable without the token.
+//! who saw the QR code can open it. Each phone that opens it gets its own key (a
+//! cookie its scripts can't read), and with it its own chat and files: no phone
+//! sees another's. Removing a phone ends its key and changes the link, while the
+//! phones already here stay on the link they came by.
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -16,37 +19,43 @@ use hyper::body::{Frame, Incoming};
 use hyper::{Request, Response, StatusCode};
 use tokio::io::AsyncWriteExt;
 
-/// What the app hears from the page.
+pub use crate::phones::{Offer, Phone};
+use crate::phones::{Phones, Sent, TUNING, Who};
+
+/// What the app hears from the page. `phone` is always the phone's id.
 pub trait PageHost: Send + Sync + 'static {
-    /// A file from the phone started arriving.
-    fn receiving(&self, id: &str, name: &str, size: u64);
+    /// A phone came, came back, or changed its name.
+    fn phones(&self) {}
+    /// A file from a phone started arriving.
+    fn receiving(&self, phone: &str, id: &str, name: &str, size: u64);
     fn progress(&self, id: &str, written: u64);
     /// It arrived (saved at `path`) or didn't (`Err` says why).
     fn received(&self, id: &str, result: Result<PathBuf, String>);
-    /// Text typed or pasted on the phone (B10.7).
-    fn text(&self, _text: &str) {}
+    /// Text typed or pasted on a phone (B10.7).
+    fn text(&self, _phone: &str, _text: &str) {}
+    /// A phone saved the whole of an offered file.
+    fn saved(&self, _offer: &str) {}
     /// The file `id` is one of a selection: its batch token, its 0-based place in
     /// it, and how many files and bytes the whole selection holds (so the app can
     /// show one tile with an overall bar, not one per file).
     fn batch(&self, _id: &str, _batch: &str, _index: u32, _files: u32, _bytes: u64) {}
 }
 
-/// A file offered to the phone.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Offer {
-    pub id: String,
-    pub path: PathBuf,
-    pub name: String,
-    pub size: u64,
+/// The state the app and the page share.
+#[derive(Default)]
+struct Book {
+    phones: Phones,
+    /// Every token given out; the last is the link now, the earlier ones work
+    /// only for the phones that came by them.
+    tokens: Vec<String>,
 }
 
 struct Shared<H> {
-    token: String,
+    book: Arc<Mutex<Book>>,
+    /// Turned off: connections still open get nothing more.
+    off: Arc<AtomicBool>,
     inbox: PathBuf,
     computer: String,
-    offers: Mutex<Vec<Offer>>,
-    /// Text offered to the phone, with a number that changes with it.
-    note: Mutex<(u64, Option<String>)>,
     /// Uploads the person stopped on this computer; the body loop checks it.
     stopped: Mutex<HashSet<String>>,
     host: Arc<H>,
@@ -55,9 +64,8 @@ struct Shared<H> {
 /// A running phone page.
 pub struct PhonePage {
     pub addr: SocketAddr,
-    pub token: String,
-    offers: Arc<dyn Fn(Vec<Offer>) + Send + Sync>,
-    note: Arc<dyn Fn(Option<String>) + Send + Sync>,
+    book: Arc<Mutex<Book>>,
+    off: Arc<AtomicBool>,
     stop: Arc<dyn Fn(&str) + Send + Sync>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -72,8 +80,16 @@ impl std::fmt::Debug for PhonePage {
 
 impl Drop for PhonePage {
     fn drop(&mut self) {
+        // Under the lock: a file being saved right now is either in or refused.
+        let book = lock(&self.book);
+        self.off.store(true, Ordering::Relaxed);
+        drop(book);
         self.task.abort();
     }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn random_token() -> String {
@@ -95,6 +111,14 @@ fn free_name(dir: &Path, name: &str) -> PathBuf {
 }
 
 type Body = http_body_util::combinators::BoxBody<Bytes, std::io::Error>;
+
+/// Says no, after a small body is in: closing with bytes unread resets the
+/// connection, and the phone would lose the reason. Bounded, for strangers.
+async fn refuse(req: Request<Incoming>, code: StatusCode, why: &str) -> Response<Body> {
+    let body = http_body_util::Limited::new(req.into_body(), 64 * 1024);
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), body.collect()).await;
+    plain(code, why)
+}
 
 fn plain(code: StatusCode, msg: &str) -> Response<Body> {
     let mut r = Response::new(
@@ -146,74 +170,398 @@ fn query(req: &Request<Incoming>) -> HashMap<String, String> {
         .collect()
 }
 
+/// The phone's key, from its cookie.
+fn key(req: &Request<Incoming>) -> Option<String> {
+    req.headers()
+        .get_all(hyper::header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| c.trim().strip_prefix("fuselane="))
+        .map(str::to_string)
+}
+
+const ENDED: &str = "This page has ended. Scan the code on the computer again.";
+const MOVED: &str = "That file was moved or deleted on the computer.";
+const REMOVED: &str = "The computer removed this phone. Scan its new code to come back.";
+
+/// What a browser shows by itself, and as what; never anything that can hold a
+/// script (HTML, SVG, XML).
+fn shown_as(name: &str) -> Option<&'static str> {
+    let ext = Path::new(name)
+        .extension()?
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "heic" | "heif" => "image/heic",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "m4a" | "aac" => "audio/mp4",
+        "wav" => "audio/wav",
+        "pdf" => "application/pdf",
+        "txt" | "md" | "csv" | "log" => "text/plain; charset=utf-8",
+        _ => return None,
+    })
+}
+
+/// The first and last byte a `Range` header asks for.
+fn piece(range: &str, size: u64) -> Option<(u64, u64)> {
+    let (a, b) = range.strip_prefix("bytes=")?.split_once('-')?;
+    let end = size.checked_sub(1)?;
+    let (first, last) = match (a.trim(), b.trim()) {
+        ("", n) => (size.saturating_sub(n.parse().ok()?), end),
+        (n, "") => (n.parse().ok()?, end),
+        (a, b) => (a.parse().ok()?, b.parse::<u64>().ok()?.min(end)),
+    };
+    (first <= last && first < size).then_some((first, last))
+}
+
+/// What the page may say about itself when it joins.
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct Join {
+    name: String,
+    touch: bool,
+}
+
+/// A small JSON body, or the status and words that say what's wrong with it.
+async fn small<T: serde::de::DeserializeOwned>(
+    req: Request<Incoming>,
+) -> Result<T, (StatusCode, &'static str)> {
+    let body = http_body_util::Limited::new(req.into_body(), 4096)
+        .collect()
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "That's too long (4 KB at most).",
+            )
+        })?;
+    serde_json::from_slice(&body.to_bytes())
+        .map_err(|_| (StatusCode::BAD_REQUEST, "That request can't be read."))
+}
+
+fn json(v: &serde_json::Value) -> Response<Body> {
+    with_type(
+        serde_json::to_vec(v).unwrap_or_default(),
+        "application/json",
+    )
+}
+
 impl<H: PageHost> Shared<H> {
-    async fn handle(self: Arc<Self>, req: Request<Incoming>) -> Response<Body> {
+    async fn handle(
+        self: Arc<Self>,
+        req: Request<Incoming>,
+        from: std::net::IpAddr,
+    ) -> Response<Body> {
         let path = req.uri().path().to_string();
-        let rest = match path.strip_prefix(&format!("/p/{}", self.token)) {
-            Some(r) => r.to_string(),
-            None => {
-                return plain(
-                    StatusCode::NOT_FOUND,
-                    "This page has ended. Scan the code on the computer again.",
-                );
-            }
+        // "/p/<token>" and what follows it.
+        let Some((token, rest)) = path.strip_prefix("/p/").map(|r| match r.find('/') {
+            Some(i) => (r[..i].to_string(), r[i..].to_string()),
+            None => (r.to_string(), String::new()),
+        }) else {
+            return refuse(req, StatusCode::NOT_FOUND, ENDED).await;
         };
+        if self.off.load(Ordering::Relaxed) {
+            return refuse(req, StatusCode::NOT_FOUND, ENDED).await;
+        }
+        let (known, current, who) = {
+            let b = lock(&self.book);
+            (
+                b.tokens.contains(&token),
+                b.tokens.last() == Some(&token),
+                b.phones.who(key(&req).as_deref()),
+            )
+        };
+        if !known {
+            return refuse(req, StatusCode::NOT_FOUND, ENDED).await;
+        }
+        // A removed phone, on any link it still has. (Scanning the new code
+        // gives it a new cookie path, so it comes back as a new phone.)
+        if who == Who::Removed && !current {
+            return refuse(req, StatusCode::GONE, REMOVED).await;
+        }
+        // An earlier link is only for the phones that came by it.
+        if !current && !matches!(who, Who::Phone(_)) {
+            return refuse(req, StatusCode::NOT_FOUND, ENDED).await;
+        }
         match (req.method().as_str(), rest.as_str()) {
-            ("GET", "" | "/") => with_type(self.page().into_bytes(), "text/html; charset=utf-8"),
-            ("GET", "/files") => {
-                let list: Vec<serde_json::Value> = self
-                    .offers
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .iter()
-                    .map(|o| serde_json::json!({"id": o.id, "name": o.name, "size": o.size}))
-                    .collect();
-                with_type(
-                    serde_json::to_vec(&list).unwrap_or_default(),
-                    "application/json",
-                )
+            ("GET", "" | "/") => {
+                let mut r = with_type(self.page(&token).into_bytes(), "text/html; charset=utf-8");
+                // Only its own script, talking only to this computer, in no frame.
+                r.headers_mut().insert(
+                    hyper::header::CONTENT_SECURITY_POLICY,
+                    hyper::header::HeaderValue::from_static(
+                        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; \
+                         connect-src 'self'; img-src 'self' blob: data:; media-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+                    ),
+                );
+                return r;
             }
-            ("GET", r) if r.starts_with("/file/") => self.download(&r["/file/".len()..]).await,
-            ("POST", "/upload") => self.upload(req).await,
-            ("GET", "/text") => {
-                let (n, text) = self
-                    .note
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .clone();
-                with_type(
-                    serde_json::to_vec(&serde_json::json!({"n": n, "text": text}))
-                        .unwrap_or_default(),
-                    "application/json",
-                )
+            ("POST", "/join") => return self.join(req, &token, who, from).await,
+            _ => {}
+        }
+        let Who::Phone(phone) = who else {
+            return refuse(req, StatusCode::UNAUTHORIZED, "Open the page first.").await;
+        };
+        if lock(&self.book).phones.touch(&phone) {
+            self.host.phones();
+        }
+        match (req.method().as_str(), rest.as_str()) {
+            ("GET", "/poll") => self.poll(&req, &phone),
+            ("GET", r) if r.starts_with("/view/") => {
+                let range = req
+                    .headers()
+                    .get(hyper::header::RANGE)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                self.look(&phone, &r["/view/".len()..], range.as_deref())
+                    .await
             }
-            ("POST", "/text") => self.take_text(req).await,
-            _ => plain(StatusCode::NOT_FOUND, "Not found"),
+            ("GET", r) if r.starts_with("/file/") => {
+                self.download(&phone, &r["/file/".len()..]).await
+            }
+            ("POST", "/upload") => self.upload(req, &phone).await,
+            ("POST", "/text") => self.take_text(req, &phone).await,
+            ("POST", "/name") => {
+                let j: Join = match small(req).await {
+                    Ok(j) => j,
+                    Err((code, why)) => return plain(code, why),
+                };
+                let name = {
+                    let mut b = lock(&self.book);
+                    if self.off.load(Ordering::Relaxed) {
+                        return plain(StatusCode::NOT_FOUND, ENDED);
+                    }
+                    b.phones.name(&phone, &j.name)
+                };
+                let Some(name) = name else {
+                    return plain(StatusCode::GONE, REMOVED);
+                };
+                self.host.phones();
+                json(&serde_json::json!({ "name": name }))
+            }
+            _ => refuse(req, StatusCode::NOT_FOUND, "Not found").await,
         }
     }
 
-    async fn download(&self, id: &str) -> Response<Body> {
-        let offer = self
-            .offers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    /// A phone opened the page: it gets its key, or keeps the one it has.
+    async fn join(
+        &self,
+        req: Request<Incoming>,
+        token: &str,
+        who: Who,
+        from: std::net::IpAddr,
+    ) -> Response<Body> {
+        let agent = req
+            .headers()
+            .get(hyper::header::USER_AGENT)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_string();
+        let j: Join = match small(req).await {
+            Ok(j) => j,
+            Err((code, why)) => return plain(code, why),
+        };
+        if let Who::Phone(id) = who {
+            lock(&self.book).phones.touch(&id);
+            let Some(name) = lock(&self.book).phones.label_of(&id) else {
+                return plain(StatusCode::GONE, REMOVED);
+            };
+            self.host.phones();
+            let model = lock(&self.book).phones.model_of(&id);
+            return json(&serde_json::json!({ "name": name, "model": model, "new": false }));
+        }
+        let (id, secret) = (format!("ph-{}", random_token()), random_token());
+        let model = crate::phones::model(&agent, j.touch);
+        let name = {
+            let mut b = lock(&self.book);
+            // The link may have changed, or ended, while the request came in.
+            if self.off.load(Ordering::Relaxed)
+                || b.tokens.last().map(String::as_str) != Some(token)
+            {
+                return plain(StatusCode::NOT_FOUND, ENDED);
+            }
+            if !b
+                .phones
+                .join(id.clone(), secret.clone(), model, &j.name, Some(from))
+            {
+                drop(b);
+                let mut r = plain(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    &format!(
+                        "{} phones are connected already. Close the page on one, then try again.",
+                        TUNING.phones
+                    ),
+                );
+                r.headers_mut().insert(
+                    hyper::header::RETRY_AFTER,
+                    hyper::header::HeaderValue::from_static("15"),
+                );
+                return r;
+            }
+            b.phones.label_of(&id)
+        };
+        self.host.phones();
+        let mut r = json(&serde_json::json!({ "name": name, "model": model, "new": true }));
+        if let Ok(v) = hyper::header::HeaderValue::from_str(&format!(
+            "fuselane={secret}; Path=/p/{token}; HttpOnly; SameSite=Strict"
+        )) {
+            r.headers_mut().insert(hyper::header::SET_COOKIE, v);
+        }
+        r
+    }
+
+    /// Everything the page shows: its name, its files, and messages after `after`.
+    fn poll(&self, req: &Request<Incoming>, phone: &str) -> Response<Body> {
+        let after = query(req)
+            .get("after")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let b = lock(&self.book);
+        if b.phones.label_of(phone).is_none() {
+            return plain(StatusCode::GONE, REMOVED);
+        }
+        let files: Vec<serde_json::Value> = b
+            .phones
+            .offers(phone)
             .iter()
-            .find(|o| o.id == id)
-            .cloned();
+            .map(|o| serde_json::json!({"id": o.id, "name": o.name, "size": o.size}))
+            .collect();
+        json(&serde_json::json!({
+            "name": b.phones.label_of(phone),
+            "model": b.phones.model_of(phone),
+            "chat": b.phones.chat_of(phone),
+            "files": files,
+            "sent": b.phones.sent_by(phone),
+            "messages": b.phones.messages(phone, after),
+        }))
+    }
+
+    /// Whether a file being sent may go on.
+    fn while_offered(&self, phone: &str, offer: &str) -> Box<dyn Fn() -> bool + Send + Sync> {
+        let (book, off) = (self.book.clone(), self.off.clone());
+        let (phone, id) = (phone.to_string(), offer.to_string());
+        Box::new(move || !off.load(Ordering::Relaxed) && lock(&book).phones.has_offer(&phone, &id))
+    }
+
+    /// An offered file to look at in the browser: only kinds a browser shows by
+    /// itself, never a page or anything with a script in it. Players ask for pieces.
+    async fn look(&self, phone: &str, id: &str, range: Option<&str>) -> Response<Body> {
+        let offer = lock(&self.book)
+            .phones
+            .offers(phone)
+            .into_iter()
+            .find(|o| o.id == id);
+        let Some(o) = offer else {
+            return plain(StatusCode::NOT_FOUND, "That file isn't offered anymore.");
+        };
+        let Some(kind) = shown_as(&o.name) else {
+            return plain(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "A browser can't show this kind of file. Save it instead.",
+            );
+        };
+        let Ok(mut file) = tokio::fs::File::open(&o.path).await else {
+            return plain(StatusCode::GONE, MOVED);
+        };
+        // What was offered, like a download: not what the file grew into since.
+        let size = match file.metadata().await {
+            Ok(m) if m.is_file() && m.len() >= o.size => o.size,
+            _ => return plain(StatusCode::GONE, MOVED),
+        };
+        let piece = range.map(|r| piece(r, size));
+        let (first, left) = match piece {
+            None => (0, size),
+            Some(Some((a, b))) => (a, b - a + 1),
+            Some(None) => {
+                let mut r = plain(StatusCode::RANGE_NOT_SATISFIABLE, "Not in this file.");
+                if let Ok(v) = hyper::header::HeaderValue::from_str(&format!("bytes */{size}")) {
+                    r.headers_mut().insert(hyper::header::CONTENT_RANGE, v);
+                }
+                return r;
+            }
+        };
+        if tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(first))
+            .await
+            .is_err()
+        {
+            return plain(StatusCode::GONE, MOVED);
+        }
+        let mut r = Response::new(
+            FileOut {
+                file: tokio::io::AsyncReadExt::take(file, left),
+                buf: Vec::new(),
+                left,
+                allowed: self.while_offered(phone, &o.id),
+                done: None,
+            }
+            .boxed(),
+        );
+        let mut set = |k: hyper::header::HeaderName, v: &str| {
+            if let Ok(v) = hyper::header::HeaderValue::from_str(v) {
+                r.headers_mut().insert(k, v);
+            }
+        };
+        use hyper::header as h;
+        set(h::CONTENT_TYPE, kind);
+        set(h::CONTENT_LENGTH, &left.to_string());
+        set(h::ACCEPT_RANGES, "bytes");
+        set(h::CACHE_CONTROL, "no-store");
+        set(h::X_CONTENT_TYPE_OPTIONS, "nosniff");
+        set(h::REFERRER_POLICY, "no-referrer");
+        set(h::CONTENT_DISPOSITION, "inline");
+        // A PDF's viewer is the browser's own and doesn't work in a sandbox.
+        if kind != "application/pdf" {
+            set(
+                h::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+            );
+        }
+        if piece.is_some() {
+            set(
+                h::CONTENT_RANGE,
+                &format!("bytes {first}-{}/{size}", first + left.saturating_sub(1)),
+            );
+            *r.status_mut() = StatusCode::PARTIAL_CONTENT;
+        }
+        r
+    }
+
+    async fn download(&self, phone: &str, id: &str) -> Response<Body> {
+        let offer = lock(&self.book)
+            .phones
+            .offers(phone)
+            .into_iter()
+            .find(|o| o.id == id);
         let Some(o) = offer else {
             return plain(StatusCode::NOT_FOUND, "That file isn't offered anymore.");
         };
         let Ok(file) = tokio::fs::File::open(&o.path).await else {
-            return plain(
-                StatusCode::GONE,
-                "That file was moved or deleted on the computer.",
-            );
+            return plain(StatusCode::GONE, MOVED);
         };
+        // An empty file's body is never asked for, so it's saved right away.
+        if o.size == 0 {
+            self.host.saved(&o.id);
+        }
         // Streamed in 256 KB pieces; the length is the size it was offered with.
         let mut r = Response::new(
             FileOut {
-                file,
+                file: tokio::io::AsyncReadExt::take(file, o.size),
                 buf: Vec::new(),
+                left: o.size,
+                allowed: self.while_offered(phone, &o.id),
+                done: Some(Box::new({
+                    let (host, id) = (self.host.clone(), o.id.clone());
+                    move || host.saved(&id)
+                })),
             }
             .boxed(),
         );
@@ -246,7 +594,10 @@ impl<H: PageHost> Shared<H> {
     }
 
     /// Text from the phone: up to [`crate::proto::MAX_TEXT`], as plain UTF-8.
-    async fn take_text(&self, req: Request<Incoming>) -> Response<Body> {
+    async fn take_text(&self, req: Request<Incoming>, phone: &str) -> Response<Body> {
+        let sent_as = query(&req)
+            .remove("id")
+            .filter(|v| !v.is_empty() && v.len() <= 64);
         let too_big = || {
             plain(
                 StatusCode::PAYLOAD_TOO_LARGE,
@@ -277,11 +628,26 @@ impl<H: PageHost> Shared<H> {
         if text.trim().is_empty() {
             return plain(StatusCode::BAD_REQUEST, "There's no text to send.");
         }
-        self.host.text(&text);
-        plain(StatusCode::OK, "Sent")
+        let said = {
+            let mut b = lock(&self.book);
+            if self.off.load(Ordering::Relaxed) {
+                return plain(StatusCode::NOT_FOUND, ENDED);
+            }
+            let phone = b.phones.now(phone);
+            b.phones
+                .hear(&phone, &text, sent_as.as_deref())
+                .map(|(m, new)| (m, new, phone))
+        };
+        let Some((m, new, phone)) = said else {
+            return plain(StatusCode::GONE, REMOVED);
+        };
+        if new {
+            self.host.text(&phone, &text);
+        }
+        json(&serde_json::json!(m))
     }
 
-    async fn upload(&self, req: Request<Incoming>) -> Response<Body> {
+    async fn upload(&self, req: Request<Incoming>, phone: &str) -> Response<Body> {
         let q = query(&req);
         let name = q.get("name").map(String::as_str).unwrap_or("");
         let last = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
@@ -302,10 +668,14 @@ impl<H: PageHost> Shared<H> {
         else {
             return plain(StatusCode::LENGTH_REQUIRED, "The file's size is missing.");
         };
-        let batch = q.get("batch").filter(|b| !b.is_empty() && b.len() <= 64);
+        // With the phone's id: two phones can't share (or stop) a selection.
+        let batch = q
+            .get("batch")
+            .filter(|b| !b.is_empty() && b.len() <= 64)
+            .map(|b| format!("{phone}:{b}"));
         // The person cancelled this whole selection: files the phone has not
         // started yet must not begin (they would reopen the tile).
-        if batch.is_some_and(|b| {
+        if batch.as_ref().is_some_and(|b| {
             self.stopped
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -320,8 +690,8 @@ impl<H: PageHost> Shared<H> {
             );
         }
         let id = random_token();
-        self.host.receiving(&id, &clean, size);
-        if let Some(b) = batch {
+        self.host.receiving(phone, &id, &clean, size);
+        if let Some(b) = &batch {
             let num = |k: &str| q.get(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
             let files = num("n").clamp(1, u32::MAX as u64) as u32;
             let index = (num("i") as u32).min(files - 1);
@@ -330,16 +700,46 @@ impl<H: PageHost> Shared<H> {
         let part = self
             .inbox
             .join(format!(".{clean}.{}.fuselane-part", &id[..8]));
-        let result = self.receive(req, &part, size, &id).await;
+        let result = self.receive(req, &part, size, &id, phone).await;
         match result {
             Ok(()) => {
-                let target = free_name(&self.inbox, &clean);
-                match std::fs::rename(&part, &target) {
-                    Ok(()) => {
-                        self.host.received(&id, Ok(target));
-                        plain(StatusCode::OK, "Saved")
+                // Saved only if the phone is still here, decided together with
+                // Remove and Stop (they take the same lock).
+                let saved = {
+                    let mut b = lock(&self.book);
+                    let mut stopped = lock(&self.stopped);
+                    let phone = b.phones.now(phone);
+                    if self.off.load(Ordering::Relaxed) || b.phones.label_of(&phone).is_none() {
+                        Err((StatusCode::GONE, REMOVED))
+                    } else if stopped.remove(&id)
+                        || batch.as_ref().is_some_and(|b| stopped.contains(b))
+                    {
+                        // Cancelled while the last of it was written.
+                        Err((StatusCode::BAD_REQUEST, "The computer stopped this file."))
+                    } else {
+                        let target = free_name(&self.inbox, &clean);
+                        Ok(std::fs::rename(&part, &target).map(|()| {
+                            let name = target
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            let sent = Sent {
+                                id: id.clone(),
+                                name,
+                                size,
+                            };
+                            b.phones.sent(&phone, sent.clone());
+                            (target, sent)
+                        }))
                     }
-                    Err(e) => {
+                };
+                match saved {
+                    Ok(Ok((target, sent))) => {
+                        let said = json(&serde_json::json!(sent));
+                        self.host.received(&id, Ok(target));
+                        said
+                    }
+                    Ok(Err(e)) => {
                         let _ = std::fs::remove_file(&part);
                         self.host
                             .received(&id, Err(format!("couldn't save it ({e})")));
@@ -347,6 +747,11 @@ impl<H: PageHost> Shared<H> {
                             StatusCode::INTERNAL_SERVER_ERROR,
                             "The computer couldn't save it.",
                         )
+                    }
+                    Err((code, why)) => {
+                        let _ = std::fs::remove_file(&part);
+                        self.host.received(&id, Err("cancelled".into()));
+                        plain(code, why)
                     }
                 }
             }
@@ -369,6 +774,7 @@ impl<H: PageHost> Shared<H> {
         part: &Path,
         size: u64,
         id: &str,
+        phone: &str,
     ) -> Result<(), String> {
         let mut out = tokio::fs::OpenOptions::new()
             .write(true)
@@ -404,6 +810,14 @@ impl<H: PageHost> Shared<H> {
                 .map_err(|e| format!("couldn't write it ({e})"))?;
             if written - last >= 256 * 1024 {
                 last = written;
+                // A phone busy sending is here, and a removed one stops.
+                let mut b = lock(&self.book);
+                let phone = b.phones.now(phone);
+                if b.phones.label_of(&phone).is_none() || self.off.load(Ordering::Relaxed) {
+                    return Err("cancelled".into());
+                }
+                b.phones.touch(&phone);
+                drop(b);
                 self.host.progress(id, written);
             }
         }
@@ -414,16 +828,22 @@ impl<H: PageHost> Shared<H> {
         Ok(())
     }
 
-    fn page(&self) -> String {
-        PAGE.replace("{{computer}}", &escape(&self.computer))
-            .replace("{{base}}", &format!("/p/{}", self.token))
+    fn page(&self, token: &str) -> String {
+        // The link first: a computer's name may hold anything.
+        PAGE.replace("{{base}}", &format!("/p/{token}"))
+            .replace("{{computer}}", &escape(&self.computer))
     }
 }
 
 /// A file sent to the phone in 256 KB pieces.
 struct FileOut {
-    file: tokio::fs::File,
+    file: tokio::io::Take<tokio::fs::File>,
     buf: Vec<u8>,
+    /// Bytes still to go, and who hears when the last one was handed over.
+    left: u64,
+    /// Asked before each piece: the page is on, and the file still this phone's.
+    allowed: Box<dyn Fn() -> bool + Send + Sync>,
+    done: Option<Box<dyn FnOnce() + Send + Sync>>,
 }
 
 impl hyper::body::Body for FileOut {
@@ -436,6 +856,9 @@ impl hyper::body::Body for FileOut {
     ) -> std::task::Poll<Option<Result<Frame<Bytes>, std::io::Error>>> {
         use std::task::Poll;
         let me = &mut *self;
+        if !(me.allowed)() {
+            return Poll::Ready(Some(Err(std::io::Error::other("not offered anymore"))));
+        }
         me.buf.resize(256 * 1024, 0);
         let mut rb = tokio::io::ReadBuf::new(&mut me.buf);
         match tokio::io::AsyncRead::poll_read(std::pin::Pin::new(&mut me.file), cx, &mut rb) {
@@ -443,7 +866,14 @@ impl hyper::body::Body for FileOut {
             Poll::Ready(Err(e)) => Poll::Ready(Some(Err(e))),
             Poll::Ready(Ok(())) if rb.filled().is_empty() => Poll::Ready(None),
             Poll::Ready(Ok(())) => {
-                Poll::Ready(Some(Ok(Frame::data(Bytes::copy_from_slice(rb.filled())))))
+                let data = Bytes::copy_from_slice(rb.filled());
+                me.left = me.left.saturating_sub(data.len() as u64);
+                if me.left == 0
+                    && let Some(done) = me.done.take()
+                {
+                    done();
+                }
+                Poll::Ready(Some(Ok(Frame::data(data))))
             }
         }
     }
@@ -458,26 +888,19 @@ impl PhonePage {
     ) -> std::io::Result<PhonePage> {
         let listener = tokio::net::TcpListener::bind(("0.0.0.0", 0)).await?;
         let addr = listener.local_addr()?;
-        let token = random_token();
+        let book = Arc::new(Mutex::new(Book {
+            phones: Phones::default(),
+            tokens: vec![random_token()],
+        }));
+        let off = Arc::new(AtomicBool::new(false));
         let shared = Arc::new(Shared {
-            token: token.clone(),
+            book: book.clone(),
+            off: off.clone(),
             inbox,
             computer,
-            offers: Mutex::new(Vec::new()),
-            note: Mutex::new((0, None)),
             stopped: Mutex::new(HashSet::new()),
             host,
         });
-        let note = {
-            let shared = shared.clone();
-            Arc::new(move |t: Option<String>| {
-                let mut n = shared
-                    .note
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                *n = (n.0 + 1, t);
-            }) as Arc<dyn Fn(Option<String>) + Send + Sync>
-        };
         let stop = {
             let shared = shared.clone();
             Arc::new(move |id: &str| {
@@ -488,22 +911,15 @@ impl PhonePage {
                     .insert(id.to_string());
             }) as Arc<dyn Fn(&str) + Send + Sync>
         };
-        let setter = {
-            let shared = shared.clone();
-            Arc::new(move |o: Vec<Offer>| {
-                *shared
-                    .offers
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = o;
-            }) as Arc<dyn Fn(Vec<Offer>) + Send + Sync>
-        };
         let task = tokio::spawn(async move {
-            while let Ok((tcp, _)) = listener.accept().await {
+            while let Ok((tcp, peer)) = listener.accept().await {
                 let shared = shared.clone();
                 tokio::spawn(async move {
                     let svc = hyper::service::service_fn(move |req| {
                         let shared = shared.clone();
-                        async move { Ok::<_, std::convert::Infallible>(shared.handle(req).await) }
+                        async move {
+                            Ok::<_, std::convert::Infallible>(shared.handle(req, peer.ip()).await)
+                        }
                     });
                     let _ = hyper::server::conn::http1::Builder::new()
                         .serve_connection(hyper_util::rt::TokioIo::new(tcp), svc)
@@ -513,9 +929,8 @@ impl PhonePage {
         });
         Ok(PhonePage {
             addr,
-            token,
-            offers: setter,
-            note,
+            book,
+            off,
             stop,
             task,
         })
@@ -523,12 +938,54 @@ impl PhonePage {
 
     /// The link for `ip` (this computer's address on the phone's network).
     pub fn url(&self, ip: std::net::Ipv4Addr) -> String {
-        format!("http://{ip}:{}/p/{}", self.addr.port(), self.token)
+        format!("http://{ip}:{}/p/{}", self.addr.port(), self.token())
     }
 
-    /// Replaces the files offered to the phone.
-    pub fn offer(&self, offers: Vec<Offer>) {
-        (self.offers)(offers);
+    /// The token in the link now.
+    pub fn token(&self) -> String {
+        lock(&self.book).tokens.last().cloned().unwrap_or_default()
+    }
+
+    /// Every phone that opened the page.
+    pub fn phones(&self) -> Vec<Phone> {
+        lock(&self.book).phones.list()
+    }
+
+    /// Names a phone on the computer. `None` when the name is blank or it's gone.
+    pub fn rename(&self, phone: &str, name: &str) -> Option<String> {
+        lock(&self.book).phones.rename(phone, name)
+    }
+
+    /// Puts a phone that left together with one that came back as another (a scan
+    /// opens a fresh browser). Only when it may be it (`Phone::maybe`).
+    pub fn merge(&self, phone: &str, old: &str) -> bool {
+        lock(&self.book).phones.merge(phone, old)
+    }
+
+    /// They are two phones: not asked again.
+    pub fn different(&self, phone: &str, old: &str) -> bool {
+        lock(&self.book).phones.different(phone, old)
+    }
+
+    /// Takes a phone off the page and changes the link, so it can't come back by
+    /// the one it has. The other phones stay.
+    pub fn remove(&self, phone: &str) -> bool {
+        let mut b = lock(&self.book);
+        let gone = b.phones.remove(phone);
+        if gone {
+            b.tokens.push(random_token());
+        }
+        gone
+    }
+
+    /// Offers a file to one phone. False when it's gone.
+    pub fn offer(&self, phone: &str, offer: Offer) -> bool {
+        lock(&self.book).phones.offer(phone, offer)
+    }
+
+    /// Takes an offered file back.
+    pub fn unoffer(&self, offer: &str) {
+        lock(&self.book).phones.unoffer(offer);
     }
 
     /// Stops the upload `id` from the computer's side: its body is dropped and
@@ -537,141 +994,11 @@ impl PhonePage {
         (self.stop)(id);
     }
 
-    /// Offers text to the phone (`None` takes it away).
-    pub fn offer_text(&self, text: Option<String>) {
-        (self.note)(text);
+    /// Puts a message in a phone's chat. False when it's gone.
+    pub fn say(&self, phone: &str, text: &str) -> bool {
+        lock(&self.book).phones.say(phone, "pc", text).is_some()
     }
 }
 
 /// The page itself: no external resources, works offline, light and dark.
-const PAGE: &str = r#"<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<title>Send to {{computer}}</title>
-<style>
-:root{--bg:#f8f9fb;--card:#fff;--ink:#1b1f27;--body:#454b57;--mute:#6a7180;--line:#e2e5eb;--fuse:#c4501a;--fuse-ink:#fff;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#0d0f13;--card:#15181e;--ink:#eef0f4;--body:#c9cdd5;--mute:#9aa2b1;--line:#262a33;--fuse:#f2894a;--fuse-ink:#0d0f13}}
-*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--body);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:520px;margin:0 auto;padding:20px 16px 32px;display:grid;gap:18px}
-h1{margin:0 0 4px;color:var(--ink);font-size:22px;line-height:1.2}p{margin:0}.mute{color:var(--mute);font-size:13px}
-.card{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
-.big{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;width:100%;border:0;border-radius:10px;background:var(--fuse);color:var(--fuse-ink);font:600 16px system-ui,sans-serif}
-.item{display:flex;align-items:center;gap:12px;justify-content:space-between}.item+.item{padding-top:12px;border-top:1px solid var(--line)}
-.name{color:var(--ink);overflow-wrap:anywhere}
-textarea{width:100%;min-height:84px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;resize:vertical}
-.row{display:flex;gap:8px;align-items:center;justify-content:space-between}.btn{padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:600 14px system-ui,sans-serif}a.save{flex:none;padding:7px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none}
-progress{width:100%;height:6px;accent-color:var(--fuse)}
-</style>
-</head>
-<body>
-<main>
-<div><p class="mute">Connected to</p><h1>{{computer}}</h1><p>This page comes straight from the computer over your Wi-Fi. Nothing to install.</p></div>
-<label class="big" for="pick">Send photos or files to the computer</label>
-<input id="pick" type="file" multiple hidden>
-<div id="status" class="card" hidden aria-live="polite"></div>
-<section class="card"><label class="mute" for="say">Text or a link for the computer</label><textarea id="say" maxlength="65536" placeholder="Paste here; it lands on the computer's clipboard"></textarea><div class="row"><span id="said" class="mute" aria-live="polite"></span><button id="send" class="btn" type="button">Send text</button></div></section>
-<section id="note" class="card" hidden><p class="mute">Text from the computer</p><textarea id="heard" readonly></textarea><div class="row"><span id="copied" class="mute" aria-live="polite"></span><button id="copy" class="btn" type="button">Copy</button></div></section>
-<section class="card"><p class="mute">Waiting for you</p><div id="files"><p class="mute">Nothing yet. Files the computer offers show up here.</p></div></section>
-<p class="mute">Works while Fuselane is open on the computer. The link stops working when sharing is turned off there.</p>
-</main>
-<script>
-const base = "{{base}}"
-const status = document.getElementById('status')
-function size(n){const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return (i?n.toFixed(1):n)+' '+u[i]}
-document.getElementById('pick').addEventListener('change', async (e) => {
-  const files = [...e.target.files]
-  if (!files.length) return
-  status.hidden = false
-  // One selection is one batch: the computer shows it as a single tile, and so
-  // does this page (an overall bar, not one row per file).
-  const batch = Math.random().toString(36).slice(2, 12) + Date.now().toString(36)
-  const total = files.reduce((n, f) => n + f.size, 0)
-  let before = 0
-  status.innerHTML = '<p id="sendline"></p><progress max="1" value="0" aria-labelledby="sendline"></progress>'
-  const line = status.querySelector('p')
-  const bar = status.querySelector('progress')
-  for (let i = 0; i < files.length; i++) {
-    const f = files[i]
-    line.textContent = files.length === 1 ? 'Sending ' + f.name : 'Sending ' + (i + 1) + ' of ' + files.length + ' files'
-    const ok = await new Promise((done) => {
-      const x = new XMLHttpRequest()
-      const q = '?name=' + encodeURIComponent(f.name) + '&batch=' + batch + '&i=' + i + '&n=' + files.length + '&bytes=' + total
-      x.open('POST', base + '/upload' + q)
-      x.upload.onprogress = (p) => { if (p.lengthComputable) bar.value = total ? (before + p.loaded) / total : 1 }
-      x.onload = () => done(x.status === 200 ? '' : x.responseText || 'It didn’t arrive.')
-      x.onerror = () => done('The computer can’t be reached. Is Fuselane still open?')
-      x.send(f)
-    })
-    if (ok) { status.textContent = (i ? i + ' of ' + files.length + ' files sent. ' : '') + ok; e.target.value = ''; return }
-    before += f.size
-  }
-  status.textContent = files.length === 1 ? 'Sent. It’s in the computer’s downloads folder.' : files.length + ' files sent.'
-  e.target.value = ''
-})
-async function refresh(){
-  try {
-    const r = await fetch(base + '/files', {cache:'no-store'})
-    if (!r.ok) return
-    const list = await r.json()
-    const box = document.getElementById('files')
-    if (!list.length) {
-      const none = document.createElement('p'); none.className = 'mute'
-      none.textContent = 'Nothing yet. Files the computer offers show up here.'
-      return box.replaceChildren(none)
-    }
-    const rows = (list) => list.map((f) => {
-      const row = document.createElement('div'); row.className = 'item'
-      const t = document.createElement('div')
-      const n = document.createElement('div'); n.className = 'name'; n.textContent = f.name
-      const s = document.createElement('div'); s.className = 'mute'; s.textContent = size(f.size)
-      t.append(n, s)
-      const a = document.createElement('a'); a.className = 'save'; a.textContent = 'Save'
-      a.href = base + '/file/' + encodeURIComponent(f.id); a.download = f.name
-      row.append(t, a); return row
-    })
-    if (list.length <= 8) return box.replaceChildren(...rows(list))
-    // Hundreds of files stay one tidy line until opened.
-    const open = box.querySelector('details')?.open
-    const d = document.createElement('details'); d.open = !!open
-    const sm = document.createElement('summary'); sm.textContent = list.length + ' files waiting'
-    d.append(sm, ...rows(list)); box.replaceChildren(d)
-  } catch {}
-}
-const say = document.getElementById('say'), said = document.getElementById('said')
-document.getElementById('send').addEventListener('click', async () => {
-  if (!say.value.trim()) { said.textContent = 'Type or paste something first.'; return }
-  try {
-    const r = await fetch(base + '/text', {method:'POST', headers:{'content-type':'text/plain; charset=utf-8'}, body: say.value})
-    said.textContent = r.ok ? 'Sent. It’s on the computer’s clipboard.' : await r.text()
-    if (r.ok) say.value = ''
-  } catch { said.textContent = 'The computer can’t be reached. Is Fuselane still open?' }
-})
-let seen = -1
-const heard = document.getElementById('heard')
-async function note(){
-  try {
-    const r = await fetch(base + '/text', {cache:'no-store'})
-    if (!r.ok) return
-    const t = await r.json()
-    if (t.n === seen) return
-    seen = t.n
-    document.getElementById('note').hidden = !t.text
-    heard.value = t.text || ''
-    document.getElementById('copied').textContent = ''
-  } catch {}
-}
-document.getElementById('copy').addEventListener('click', async () => {
-  const done = (m) => { document.getElementById('copied').textContent = m }
-  // The page is plain HTTP, where browsers often hide the clipboard API.
-  try { await navigator.clipboard.writeText(heard.value); return done('Copied.') } catch {}
-  heard.focus(); heard.select(); heard.setSelectionRange(0, heard.value.length)
-  done(document.execCommand('copy') ? 'Copied.' : 'Selected: press and hold to copy.')
-})
-refresh(); note(); setInterval(() => { refresh(); note() }, 3000)
-</script>
-</body>
-</html>
-"#;
+const PAGE: &str = include_str!("phone.html");

@@ -86,7 +86,7 @@ pub struct TransferView {
     /// asking | sending | receiving | done | declined | failed | cancelled
     pub state: &'static str,
     pub error: Option<String>,
-    /// Where a received file was saved.
+    /// Where a received file was saved, or the one file that was sent.
     pub path: Option<String>,
     /// A text message instead of a file (B10.2): what it says.
     pub text: Option<String>,
@@ -101,6 +101,13 @@ pub struct TransferView {
     /// How many files and bytes the whole selection holds.
     pub batch_files: u32,
     pub batch_bytes: u64,
+    /// Whose it is, when that's certain: a device's fingerprint (checked, for what
+    /// arrives) or a phone's id. Its chat and files go by this, never by a name.
+    pub peer: Option<String>,
+    /// Sent to every phone at once: the same for each phone's row.
+    pub group: Option<String>,
+    /// When it happened, in milliseconds since 1970.
+    pub at: u64,
 }
 
 /// Puts transfers in list order: the newest selection first, and inside one
@@ -125,13 +132,20 @@ pub fn order(transfers: &mut [TransferView]) {
     });
 }
 
-/// A file offered to the phone page.
+/// A phone on the phone page.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct OfferView {
+pub struct PhoneDevice {
     pub id: String,
     pub name: String,
-    pub size: u64,
+    /// phone | tablet | computer
+    pub kind: &'static str,
+    /// iPhone, iPad, Android phone…
+    pub model: &'static str,
+    /// Seconds since it left; None while it's here.
+    pub left: Option<u64>,
+    /// A phone that left and may be this one: the person is asked.
+    pub maybe: Option<String>,
 }
 
 /// The phone page while it's on (B8.12).
@@ -141,9 +155,8 @@ pub struct PhoneView {
     pub url: String,
     /// The link as a QR code (SVG).
     pub qr: String,
-    pub offers: Vec<OfferView>,
-    /// Text offered to the phone (B10.7).
-    pub text: Option<String>,
+    /// Every phone that scanned it, each with its own chat and files.
+    pub phones: Vec<PhoneDevice>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -221,7 +234,12 @@ pub struct Nearby {
     alias: String,
     phone: tokio::sync::Mutex<Option<fuselane_nearby::web::PhonePage>>,
     phone_view: Mutex<Option<PhoneView>>,
-    offers: Mutex<Vec<fuselane_nearby::web::Offer>>,
+    /// What went to phones: messages, and files put up for them to save.
+    to_phones: Mutex<Vec<TransferView>>,
+    /// The address the phone page's link uses.
+    phone_ip: Mutex<Option<Ipv4Addr>>,
+    /// Who the incoming transfer being accepted is from, when that was checked.
+    accepted_from: Mutex<Option<String>>,
     /// Files saved per incoming session, and who hears about them once it's done
     /// (a download handed over from another Fuselane, B9.9).
     received: Mutex<HashMap<String, Vec<PathBuf>>>,
@@ -357,7 +375,9 @@ impl Nearby {
             alias,
             phone: tokio::sync::Mutex::new(None),
             phone_view: Mutex::new(None),
-            offers: Mutex::new(Vec::new()),
+            to_phones: Mutex::new(Vec::new()),
+            phone_ip: Mutex::new(None),
+            accepted_from: Mutex::new(None),
             received: Mutex::new(HashMap::new()),
             on_received: Mutex::new(None),
             on_text: Mutex::new(None),
@@ -655,7 +675,26 @@ impl Nearby {
             .map(|o| o.view.clone())
             .collect();
         transfers.extend(lock(&self.incoming).values().cloned());
+        transfers.extend(lock(&self.to_phones).iter().cloned());
         order(&mut transfers);
+        // The phones now; while the page is busy for a moment, as last seen.
+        let page = self.phone.try_lock().ok();
+        let now = page.as_ref().and_then(|p| p.as_ref().map(phone_devices));
+        let phone = lock(&self.phone_view).as_mut().map(|p| {
+            if let Some(now) = now {
+                p.phones = now;
+            }
+            p.clone()
+        });
+        drop(page);
+        // Rows carry the name a phone has now, not the one it had then.
+        for t in &mut transfers {
+            if let (Some(id), Some(p)) = (&t.peer, &phone)
+                && let Some(x) = p.phones.iter().find(|x| x.id == *id)
+            {
+                t.device.clone_from(&x.name);
+            }
+        }
         NearbyView {
             on: self.running(),
             me: self.alias.clone(),
@@ -665,17 +704,7 @@ impl Nearby {
             transfers,
             request: lock(&self.pending).as_ref().map(|p| p.view.clone()),
             problem: lock(&self.problem).clone(),
-            phone: lock(&self.phone_view).clone().map(|mut p| {
-                p.offers = lock(&self.offers)
-                    .iter()
-                    .map(|o| OfferView {
-                        id: o.id.clone(),
-                        name: o.name.clone(),
-                        size: o.size,
-                    })
-                    .collect();
-                p
-            }),
+            phone,
             syncs: self.sync_views(),
         }
     }
@@ -787,6 +816,8 @@ impl Nearby {
             state: "asking",
             text: Some(text.to_string()),
             seq: self.next_seq(),
+            peer: Some(fingerprint.to_string()),
+            at: now_ms(),
             ..TransferView::default()
         };
         lock(&self.outgoing).push(Out {
@@ -925,6 +956,11 @@ impl Nearby {
                 )
             })?;
         let files: Vec<Outgoing> = sessions.iter().flatten().cloned().collect();
+        // One whole file can be looked at from its row.
+        let path = match files.as_slice() {
+            [f] if f.ranges.is_empty() => Some(f.path.display().to_string()),
+            _ => None,
+        };
         let id = format!("out-{}", self.next_request.fetch_add(1, Ordering::Relaxed));
         let id_out = id.clone();
         let (sent, cancel) = (
@@ -941,9 +977,11 @@ impl Nearby {
                 done: 0,
                 state: "asking",
                 error: None,
-                path: None,
+                path,
                 text: None,
                 seq: self.next_seq(),
+                peer: (!fingerprint.is_empty()).then(|| fingerprint.to_string()),
+                at: now_ms(),
                 ..TransferView::default()
             },
             sent: sent.clone(),
@@ -1022,6 +1060,9 @@ impl Nearby {
     /// Stops a transfer from either side: an outgoing one stops sending; an
     /// incoming one stops receiving and its partial file is removed.
     pub async fn cancel(&self, id: &str) {
+        if self.take_back(id).await {
+            return;
+        }
         if let Some(o) = lock(&self.outgoing).iter().find(|o| o.view.id == id) {
             o.cancel.store(true, Ordering::Relaxed);
             return;
@@ -1054,8 +1095,52 @@ impl Nearby {
         }
     }
 
+    /// Takes back files still waiting on phones, by a row's id or the id of
+    /// everything sent to every phone at once. False when there are none.
+    async fn take_back(&self, id: &str) -> bool {
+        let taken: Vec<String> = {
+            let mut rows = lock(&self.to_phones);
+            let mut taken = vec![];
+            for v in rows.iter_mut() {
+                if v.state == "asking" && (v.id == id || v.group.as_deref() == Some(id)) {
+                    v.state = "cancelled";
+                    taken.push(v.id.clone());
+                }
+            }
+            taken
+        };
+        if taken.is_empty() {
+            return false;
+        }
+        if let Some(page) = self.phone.lock().await.as_ref() {
+            for id in &taken {
+                page.unoffer(id);
+            }
+        }
+        self.publish();
+        true
+    }
+
     /// Clears finished transfers from the list.
-    pub fn clear(&self, id: &str) -> NearbyView {
+    pub async fn clear(&self, id: &str) -> NearbyView {
+        let gone: Vec<String> = {
+            let mut rows = lock(&self.to_phones);
+            let out = rows
+                .iter()
+                .filter(|v| v.state != "asking" && (v.id == id || v.group.as_deref() == Some(id)))
+                .map(|v| v.id.clone())
+                .collect::<Vec<_>>();
+            rows.retain(|v| !out.contains(&v.id));
+            out
+        };
+        // A saved file can't be saved again once its row is gone.
+        if !gone.is_empty()
+            && let Some(page) = self.phone.lock().await.as_ref()
+        {
+            for id in &gone {
+                page.unoffer(id);
+            }
+        }
         lock(&self.outgoing)
             .retain(|o| o.view.id != id || matches!(o.view.state, "asking" | "sending"));
         lock(&self.incoming)
@@ -1070,8 +1155,19 @@ impl Nearby {
         if !on {
             *page = None;
             *lock(&self.phone_view) = None;
-            lock(&self.offers).clear();
+            for v in lock(&self.to_phones).iter_mut() {
+                if v.state == "asking" {
+                    v.state = "cancelled";
+                }
+            }
+            // Held until here, so turning it on again can't meet a half-done stop.
+            drop(page);
             self.publish();
+            return Ok(self.view());
+        }
+        // Already on: the same link, so phones that are here stay.
+        if page.is_some() {
+            drop(page);
             return Ok(self.view());
         }
         let ip = (self.addrs)().into_iter().next().ok_or_else(|| {
@@ -1094,116 +1190,288 @@ impl Nearby {
                 None,
             )
         })?;
-        let url = started.url(ip);
-        let qr = qrcode::QrCode::new(url.as_bytes())
-            .map(|c| {
-                c.render::<qrcode::render::svg::Color<'_>>()
-                    .quiet_zone(false)
-                    .min_dimensions(160, 160)
-                    .dark_color(qrcode::render::svg::Color("#1b1f27"))
-                    .light_color(qrcode::render::svg::Color("#ffffff"))
-                    .build()
-            })
-            .unwrap_or_default();
-        *lock(&self.phone_view) = Some(PhoneView {
-            url,
-            qr,
-            offers: vec![],
-            text: None,
-        });
+        *lock(&self.phone_ip) = Some(ip);
+        *lock(&self.phone_view) = Some(phone_link(&started, ip));
         *page = Some(started);
         drop(page);
         self.publish();
         Ok(self.view())
     }
 
-    /// Offers more files to the phone page (or takes one away with `remove`).
-    pub async fn phone_offer(
-        &self,
-        add: Vec<String>,
-        remove: Option<String>,
-    ) -> Result<NearbyView, UiError> {
-        {
-            let mut offers = lock(&self.offers);
-            if let Some(id) = remove {
-                offers.retain(|o| o.id != id);
-            }
-            for p in add {
-                let path = PathBuf::from(p.trim());
-                let meta = std::fs::metadata(&path).map_err(|e| {
-                    err(
-                        "send-missing",
-                        format!("Fuselane couldn't open \"{}\" ({e}).", path.display()),
-                        None,
-                    )
-                })?;
-                if meta.is_dir() {
-                    return Err(err(
-                        "send-folder",
-                        "Only files can be offered for now.",
-                        Some("Zip the folder and offer the zip."),
-                    ));
-                }
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let id = format!("o{}", self.next_request.fetch_add(1, Ordering::Relaxed));
-                offers.push(fuselane_nearby::web::Offer {
-                    id,
-                    path,
-                    name,
-                    size: meta.len(),
-                });
-            }
+    /// The phones a send goes to: `to`, or every phone that's here.
+    fn phone_targets(
+        page: &fuselane_nearby::web::PhonePage,
+        to: Option<&str>,
+    ) -> Result<Vec<fuselane_nearby::web::Phone>, UiError> {
+        let targets: Vec<_> = page
+            .phones()
+            .into_iter()
+            .filter(|p| p.left.is_none() && to.is_none_or(|id| p.id == id))
+            .collect();
+        if targets.is_empty() {
+            return Err(err(
+                "phone-gone",
+                match to {
+                    Some(_) => "That phone isn't connected anymore.",
+                    None => "No phone is connected.",
+                },
+                Some("Open the page on the phone again, or scan the code."),
+            ));
         }
-        if let Some(page) = self.phone.lock().await.as_ref() {
-            page.offer(lock(&self.offers).clone());
+        Ok(targets)
+    }
+
+    /// Puts files up for a phone (or, with `None`, for every phone here) to save.
+    pub async fn phone_send(
+        &self,
+        to: Option<String>,
+        paths: Vec<String>,
+    ) -> Result<NearbyView, UiError> {
+        let mut files = vec![];
+        for p in paths {
+            // As picked: a name may end in a space.
+            let path = PathBuf::from(p);
+            let meta = std::fs::metadata(&path).map_err(|e| {
+                err(
+                    "send-missing",
+                    format!("Fuselane couldn't open \"{}\" ({e}).", path.display()),
+                    None,
+                )
+            })?;
+            if meta.is_dir() {
+                return Err(err(
+                    "send-folder",
+                    "Only files can be offered for now.",
+                    Some("Zip the folder and offer the zip."),
+                ));
+            }
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            files.push((path, name, meta.len()));
+        }
+        if files.is_empty() {
+            return Err(err("send-missing", "Pick at least one file to send.", None));
+        }
+        {
+            let page = self.phone.lock().await;
+            let page = page.as_ref().ok_or_else(phone_off)?;
+            let targets = Self::phone_targets(page, to.as_deref())?;
+            for (path, name, size) in files {
+                let group = to.is_none().then(|| format!("all-{}", self.next_id()));
+                for phone in &targets {
+                    let id = format!("offer-{}", self.next_id());
+                    let offered = page.offer(
+                        &phone.id,
+                        fuselane_nearby::web::Offer {
+                            id: id.clone(),
+                            path: path.clone(),
+                            name: name.clone(),
+                            size,
+                        },
+                    );
+                    if offered {
+                        lock(&self.to_phones).push(TransferView {
+                            id,
+                            direction: "out",
+                            device: phone.name.clone(),
+                            name: name.clone(),
+                            size,
+                            path: Some(path.display().to_string()),
+                            state: "asking",
+                            seq: self.next_seq(),
+                            peer: Some(phone.id.clone()),
+                            group: group.clone(),
+                            at: now_ms(),
+                            ..TransferView::default()
+                        });
+                    }
+                }
+            }
         }
         self.publish();
         Ok(self.view())
     }
 
-    /// Offers text to the phone page, or takes it away with `None` (B10.7).
-    pub async fn phone_text(&self, text: Option<String>) -> Result<NearbyView, UiError> {
-        if text.as_deref().is_some_and(|t| t.trim().is_empty()) {
+    /// Sends text to a phone's chat (or, with `None`, to every phone here).
+    pub async fn phone_text(&self, to: Option<String>, text: &str) -> Result<NearbyView, UiError> {
+        if text.trim().is_empty() {
             return Err(err(
                 "send-text-empty",
-                "There's no text to offer.",
+                "There's no text to send.",
                 Some("Type some, or copy some first."),
             ));
         }
-        if text
-            .as_ref()
-            .is_some_and(|t| t.len() > fuselane_nearby::proto::MAX_TEXT)
-        {
+        if text.len() > fuselane_nearby::proto::MAX_TEXT {
             return Err(err(
                 "send-text-long",
                 "That's more text than can go this way (64 KB).",
-                Some("Save it to a file and offer the file instead."),
+                Some("Save it to a file and send the file instead."),
             ));
         }
-        let page = self.phone.lock().await;
-        let Some(page) = page.as_ref() else {
-            return Err(err(
-                "nearby-phone",
-                "The phone page is off.",
-                Some("Turn it on and scan the code with the phone first."),
-            ));
-        };
-        page.offer_text(text.clone());
-        if let Some(v) = lock(&self.phone_view).as_mut() {
-            v.text = text;
+        {
+            let page = self.phone.lock().await;
+            let page = page.as_ref().ok_or_else(phone_off)?;
+            let group = to.is_none().then(|| format!("all-{}", self.next_id()));
+            for phone in Self::phone_targets(page, to.as_deref())? {
+                if page.say(&phone.id, text) {
+                    lock(&self.to_phones).push(TransferView {
+                        id: format!("say-{}", self.next_id()),
+                        direction: "out",
+                        device: phone.name,
+                        state: "done",
+                        seq: self.next_seq(),
+                        peer: Some(phone.id),
+                        group: group.clone(),
+                        ..text_row(text)
+                    });
+                }
+            }
+        }
+        self.keep_texts_few();
+        self.publish();
+        Ok(self.view())
+    }
+
+    /// Names a phone on this computer.
+    pub async fn phone_rename(&self, id: &str, name: &str) -> Result<NearbyView, UiError> {
+        {
+            let page = self.phone.lock().await;
+            let page = page.as_ref().ok_or_else(phone_off)?;
+            if !page.phones().iter().any(|p| p.id == id) {
+                return Err(phone_gone());
+            }
+            page.rename(id, name).ok_or_else(|| {
+                err(
+                    "phone-name",
+                    "That name can't be used.",
+                    Some("Type a name with letters or numbers."),
+                )
+            })?;
         }
         self.publish();
         Ok(self.view())
     }
 
-    pub fn received_path(&self, id: &str) -> Option<PathBuf> {
-        lock(&self.incoming)
+    /// The answer to "same phone?": its chat, files and rows go on together, or
+    /// it isn't asked again.
+    pub async fn phone_same(&self, id: &str, old: &str, same: bool) -> Result<NearbyView, UiError> {
+        {
+            let page = self.phone.lock().await;
+            let page = page.as_ref().ok_or_else(phone_off)?;
+            let done = if same {
+                page.merge(id, old)
+            } else {
+                page.different(id, old)
+            };
+            if !done {
+                return Err(phone_gone());
+            }
+        }
+        if same {
+            let mut inc = lock(&self.incoming);
+            for v in inc.values_mut() {
+                if v.peer.as_deref() == Some(old) {
+                    v.peer = Some(id.to_string());
+                }
+            }
+            drop(inc);
+            for v in lock(&self.to_phones).iter_mut() {
+                if v.peer.as_deref() == Some(old) {
+                    v.peer = Some(id.to_string());
+                }
+            }
+        }
+        self.publish();
+        Ok(self.view())
+    }
+
+    /// Takes a phone off the page. The link and its code change, so it can't come
+    /// back by the one it has; the other phones stay.
+    pub async fn phone_remove(&self, id: &str) -> Result<NearbyView, UiError> {
+        {
+            let page = self.phone.lock().await;
+            let page = page.as_ref().ok_or_else(phone_off)?;
+            if !page.remove(id) {
+                return Err(phone_gone());
+            }
+            if let Some(ip) = *lock(&self.phone_ip) {
+                *lock(&self.phone_view) = Some(phone_link(page, ip));
+            }
+        }
+        for v in lock(&self.to_phones).iter_mut() {
+            if v.peer.as_deref() == Some(id) && v.state == "asking" {
+                v.state = "cancelled";
+            }
+        }
+        self.publish();
+        Ok(self.view())
+    }
+
+    fn next_id(&self) -> u64 {
+        self.next_request.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// A phone's name now. Waits for nothing: the page may be busy for a moment,
+    /// and then it's the name as last seen.
+    fn phone_name(&self, id: &str) -> String {
+        let now = self
+            .phone
+            .try_lock()
+            .ok()
+            .and_then(|p| p.as_ref().map(phone_devices))
+            .or_else(|| lock(&self.phone_view).as_ref().map(|v| v.phones.clone()));
+        now.into_iter()
+            .flatten()
+            .find(|x| x.id == id)
+            .map(|x| x.name)
+            .unwrap_or_else(|| "A phone (browser)".into())
+    }
+
+    /// Phone chats keep their newest texts; the whole list goes to the window on
+    /// every change, so it must stay small.
+    fn keep_texts_few(&self) {
+        let mut seqs: Vec<(u64, usize)> = lock(&self.incoming)
+            .values()
+            .chain(lock(&self.to_phones).iter())
+            .filter(|v| is_phone_text(v))
+            .map(|v| (v.seq, v.size as usize))
+            .collect();
+        seqs.sort_unstable_by(|a, b| b.cmp(a));
+        let mut bytes = 0;
+        let from = seqs
+            .iter()
+            .enumerate()
+            .find(|(i, (_, n))| {
+                bytes += n;
+                *i >= PHONE_TEXTS || (bytes > PHONE_TEXT_BYTES && *i > 0)
+            })
+            .map(|(_, (seq, _))| *seq);
+        if let Some(from) = from {
+            lock(&self.incoming).retain(|_, v| !is_phone_text(v) || v.seq > from);
+            lock(&self.to_phones).retain(|v| !is_phone_text(v) || v.seq > from);
+        }
+    }
+
+    /// The file behind a row: received here, or sent from here.
+    pub fn file_path(&self, id: &str) -> Option<PathBuf> {
+        let path = lock(&self.incoming)
             .get(id)
-            .and_then(|v| v.path.clone())
-            .map(PathBuf::from)
+            .map(|v| v.path.clone())
+            .or_else(|| {
+                lock(&self.to_phones)
+                    .iter()
+                    .find(|v| v.id == id || v.group.as_deref() == Some(id))
+                    .map(|v| v.path.clone())
+            })
+            .or_else(|| {
+                lock(&self.outgoing)
+                    .iter()
+                    .find(|o| o.view.id == id)
+                    .map(|o| o.view.path.clone())
+            });
+        path.flatten().map(PathBuf::from)
     }
 }
 
@@ -1273,6 +1541,7 @@ impl Host for Receiver {
                 && !req.files.is_empty()
                 && req.files.values().all(|f| (p.expected)(&f.file_name))
             {
+                *lock(&n.accepted_from) = verified;
                 return Decision::Accept {
                     dir: n.inbox.clone(),
                     only: None,
@@ -1282,6 +1551,7 @@ impl Host for Receiver {
             if trusted {
                 // Text from a verified, trusted computer goes straight to the clipboard.
                 n.auto_copy.store(true, Ordering::Relaxed);
+                *lock(&n.accepted_from) = verified;
                 return Decision::Accept {
                     dir: n.inbox.clone(),
                     only: None,
@@ -1320,7 +1590,7 @@ impl Host for Receiver {
                         .map(str::to_string),
                 },
                 answer: tx,
-                fingerprint: verified,
+                fingerprint: verified.clone(),
             });
             n.publish();
             let answer = tokio::time::timeout(Duration::from_secs(110), rx).await;
@@ -1330,10 +1600,13 @@ impl Host for Receiver {
                 n.publish();
             }
             match answer {
-                Ok(Ok((true, _))) => Decision::Accept {
-                    dir: n.inbox.clone(),
-                    only: None,
-                },
+                Ok(Ok((true, _))) => {
+                    *lock(&n.accepted_from) = verified;
+                    Decision::Accept {
+                        dir: n.inbox.clone(),
+                        only: None,
+                    }
+                }
                 _ => Decision::Decline,
             }
         })
@@ -1359,6 +1632,8 @@ impl Host for Receiver {
                 path: None,
                 text: None,
                 seq: n.next_seq(),
+                peer: lock(&n.accepted_from).take(),
+                at: now_ms(),
                 ..TransferView::default()
             },
         );
@@ -1422,13 +1697,10 @@ impl Host for Receiver {
                 id,
                 direction: "in",
                 device: from.alias.clone(),
-                name: text.lines().next().unwrap_or("").chars().take(80).collect(),
-                size: text.len() as u64,
-                done: text.len() as u64,
                 state: "done",
-                text: Some(text.to_string()),
                 seq: n.next_seq(),
-                ..TransferView::default()
+                peer: lock(&n.accepted_from).take(),
+                ..text_row(text)
             },
         );
         if let Some(f) = lock(&n.on_text).clone() {
@@ -1484,18 +1756,110 @@ pub fn lan_addrs() -> Vec<Ipv4Addr> {
         .collect()
 }
 
+/// Texts kept from and to phones, and their bytes.
+const PHONE_TEXTS: usize = 300;
+const PHONE_TEXT_BYTES: usize = 1 << 20;
+
+fn is_phone_text(v: &TransferView) -> bool {
+    v.text.is_some() && v.peer.as_deref().is_some_and(|p| p.starts_with("ph-"))
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default()
+}
+
+/// What a text's row says, whoever it's from.
+fn text_row(text: &str) -> TransferView {
+    TransferView {
+        name: text.lines().next().unwrap_or("").chars().take(80).collect(),
+        size: text.len() as u64,
+        done: text.len() as u64,
+        text: Some(text.to_string()),
+        at: now_ms(),
+        ..TransferView::default()
+    }
+}
+
+fn phone_off() -> UiError {
+    err(
+        "nearby-phone",
+        "The phone page is off.",
+        Some("Turn it on and scan the code with the phone first."),
+    )
+}
+
+fn phone_gone() -> UiError {
+    err(
+        "phone-gone",
+        "That phone isn't connected anymore.",
+        Some("Open the page on the phone again, or scan the code."),
+    )
+}
+
+fn phone_devices(page: &fuselane_nearby::web::PhonePage) -> Vec<PhoneDevice> {
+    page.phones()
+        .into_iter()
+        .map(|p| PhoneDevice {
+            id: p.id,
+            name: p.name,
+            kind: p.kind,
+            model: p.model,
+            left: p.left.map(|d| d.as_secs()),
+            maybe: p.maybe,
+        })
+        .collect()
+}
+
+/// The link to scan and its code.
+fn phone_link(page: &fuselane_nearby::web::PhonePage, ip: Ipv4Addr) -> PhoneView {
+    let url = page.url(ip);
+    let qr = qrcode::QrCode::new(url.as_bytes())
+        .map(|c| {
+            c.render::<qrcode::render::svg::Color<'_>>()
+                .quiet_zone(false)
+                .min_dimensions(160, 160)
+                .dark_color(qrcode::render::svg::Color("#1b1f27"))
+                .light_color(qrcode::render::svg::Color("#ffffff"))
+                .build()
+        })
+        .unwrap_or_default();
+    PhoneView {
+        url,
+        qr,
+        phones: phone_devices(page),
+    }
+}
+
 /// The phone page's view of the app.
 struct PhoneHost(std::sync::Weak<Nearby>);
 
 impl fuselane_nearby::web::PageHost for PhoneHost {
-    fn receiving(&self, id: &str, name: &str, size: u64) {
+    fn phones(&self) {
         let Some(n) = self.0.upgrade() else { return };
+        n.publish();
+    }
+
+    fn saved(&self, offer: &str) {
+        let Some(n) = self.0.upgrade() else { return };
+        if let Some(v) = lock(&n.to_phones).iter_mut().find(|v| v.id == offer) {
+            v.state = "done";
+            v.done = v.size;
+        }
+        n.publish();
+    }
+
+    fn receiving(&self, phone: &str, id: &str, name: &str, size: u64) {
+        let Some(n) = self.0.upgrade() else { return };
+        let device = n.phone_name(phone);
         lock(&n.incoming).insert(
             id.to_string(),
             TransferView {
                 id: id.to_string(),
                 direction: "in",
-                device: "A phone (browser)".into(),
+                device,
                 name: name.to_string(),
                 size,
                 done: 0,
@@ -1504,6 +1868,8 @@ impl fuselane_nearby::web::PageHost for PhoneHost {
                 path: None,
                 text: None,
                 seq: n.next_seq(),
+                peer: Some(phone.to_string()),
+                at: now_ms(),
                 ..TransferView::default()
             },
         );
@@ -1551,28 +1917,27 @@ impl fuselane_nearby::web::PageHost for PhoneHost {
         n.publish();
     }
 
-    fn text(&self, text: &str) {
+    fn text(&self, phone: &str, text: &str) {
         let Some(n) = self.0.upgrade() else { return };
-        let id = format!("text-in-{}", n.next_request.fetch_add(1, Ordering::Relaxed));
+        let id = format!("text-in-{}", n.next_id());
+        let device = n.phone_name(phone);
         lock(&n.incoming).insert(
             id.clone(),
             TransferView {
                 id,
                 direction: "in",
-                device: "A phone (browser)".into(),
-                name: text.lines().next().unwrap_or("").chars().take(80).collect(),
-                size: text.len() as u64,
-                done: text.len() as u64,
+                device: device.clone(),
                 state: "done",
-                text: Some(text.to_string()),
                 seq: n.next_seq(),
-                ..TransferView::default()
+                peer: Some(phone.to_string()),
+                ..text_row(text)
             },
         );
-        // Only someone who scanned the code can send, so it goes straight to
-        // the clipboard, like text from a trusted computer.
+        n.keep_texts_few();
+        // A chat with several phones mustn't keep replacing what was copied
+        // here: it's copied from the chat, with its Copy button.
         if let Some(f) = lock(&n.on_text).clone() {
-            f("your phone", text, true);
+            f(&device, text, false);
         }
         n.publish();
     }
@@ -1696,10 +2061,10 @@ mod tests {
         let host = PhoneHost(Arc::downgrade(&n));
         for i in 0..3u32 {
             let id = format!("f{i}");
-            host.receiving(&id, &format!("{i}.jpg"), 10);
+            host.receiving("ph-1", &id, &format!("{i}.jpg"), 10);
             host.batch(&id, "sel1", i, 3, 30);
         }
-        host.receiving("later", "z.jpg", 5);
+        host.receiving("ph-1", "later", "z.jpg", 5);
         let v = n.view().transfers;
         let ids: Vec<&str> = v.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["later", "f0", "f1", "f2"]);
@@ -1713,7 +2078,7 @@ mod tests {
         let v = n.view().transfers;
         assert_eq!(v[2].state, "cancelled");
         assert_eq!(v[3].state, "failed");
-        n.clear("sel1");
+        n.clear("sel1").await;
         let v = n.view().transfers;
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].id, "later");
@@ -1975,24 +2340,20 @@ mod tests {
         let phone = v.phone.unwrap();
         assert!(phone.url.starts_with("http://127.0.0.1:") && phone.url.contains("/p/"));
         assert!(phone.qr.contains("<svg"), "a QR code to show");
+        assert!(phone.phones.is_empty());
         let f = inbox.path().join("offer.txt");
         std::fs::write(&f, b"for the phone").unwrap();
-        let v = n
-            .phone_offer(vec![f.display().to_string()], None)
-            .await
-            .unwrap();
-        let offers = v.phone.unwrap().offers;
-        assert_eq!((offers.len(), offers[0].size), (1, 13));
-        let v = n
-            .phone_offer(vec![], Some(offers[0].id.clone()))
-            .await
-            .unwrap();
-        assert!(v.phone.unwrap().offers.is_empty());
+        let path = f.display().to_string();
+        let gone = |r: Result<NearbyView, UiError>| r.unwrap_err().code;
+        assert_eq!(gone(n.phone_text(None, "hi").await), "phone-gone");
+        assert_eq!(
+            gone(n.phone_send(None, vec![path.clone()]).await),
+            "phone-gone"
+        );
+        // Showing the code again keeps the link the phones came by.
+        let again = n.set_phone(true).await.unwrap().phone.unwrap();
+        assert_eq!(again.url, phone.url);
 
-        // Text both ways (B10.7): offered text shows in the view; text from
-        // the phone lands in Activity and on the clipboard.
-        let v = n.phone_text(Some("wifi: hunter2".into())).await.unwrap();
-        assert_eq!(v.phone.unwrap().text.as_deref(), Some("wifi: hunter2"));
         let copied: Arc<Mutex<Vec<(String, String, bool)>>> = Arc::default();
         n.set_on_text({
             let copied = copied.clone();
@@ -2000,13 +2361,141 @@ mod tests {
                 lock(&copied).push((from.into(), text.into(), trusted))
             })
         });
-        let url = n.view().phone.unwrap().url;
-        let rest = url.trim_start_matches("http://");
-        let (host, path) = rest.split_at(rest.find('/').unwrap());
-        let mut tcp = tokio::net::TcpStream::connect(host).await.unwrap();
+        let a = phone_joins(&phone.url, "(iPhone)").await;
+        let b = phone_joins(&phone.url, "(Linux; Android 16; K) Mobile").await;
+        let phones = n.view().phone.unwrap().phones;
+        let names: Vec<&str> = phones.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["iPhone", "Android phone"]);
+        let (pa, pb) = (phones[0].id.clone(), phones[1].id.clone());
+
+        // Text from a phone is its own row, never put on the clipboard by itself.
         let body = "ssh studio@192.168.1.9";
+        let out = phone_says(&phone.url, &a, body).await;
+        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+        assert_eq!(
+            lock(&copied).as_slice(),
+            [("iPhone".to_string(), body.to_string(), false)]
+        );
+        let row = n
+            .view()
+            .transfers
+            .into_iter()
+            .find(|t| t.text.as_deref() == Some(body))
+            .unwrap();
+        assert_eq!((row.peer.as_deref(), row.direction), (Some(&*pa), "in"));
+        assert!(row.at > 1_700_000_000_000);
+
+        // To one phone: only that one hears it. To all: one row each, one group.
+        n.phone_text(Some(pb.clone()), "just you").await.unwrap();
+        n.phone_text(None, "everyone").await.unwrap();
+        let heard = phone_gets(&phone.url, &a, "/poll").await;
+        assert!(heard.contains("everyone") && !heard.contains("just you"));
+        let heard = phone_gets(&phone.url, &b, "/poll").await;
+        assert!(heard.contains("everyone") && heard.contains("just you"));
+        let all: Vec<TransferView> = n
+            .view()
+            .transfers
+            .into_iter()
+            .filter(|t| t.text.as_deref() == Some("everyone"))
+            .collect();
+        assert_eq!(all.len(), 2);
+        assert!(all[0].group.is_some() && all[0].group == all[1].group);
+        assert_eq!(gone(n.phone_text(None, " \n").await), "send-text-empty");
+        assert_eq!(
+            gone(n.phone_text(None, &"a".repeat(64 * 1024 + 1)).await),
+            "send-text-long"
+        );
+
+        // A file waits on the phone until it's saved, or is taken back.
+        let offers = |v: &NearbyView| -> Vec<(String, String, &'static str)> {
+            let mut o: Vec<_> = v
+                .transfers
+                .iter()
+                .filter(|t| t.name == "offer.txt")
+                .map(|t| (t.id.clone(), t.peer.clone().unwrap(), t.state))
+                .collect();
+            o.sort();
+            o
+        };
+        let v = n.phone_send(None, vec![path.clone()]).await.unwrap();
+        let o = offers(&v);
+        assert_eq!(o.len(), 2);
+        assert!(o.iter().all(|x| x.2 == "asking"));
+        assert_eq!(n.file_path(&o[0].0).unwrap(), f);
+        assert_eq!(n.file_path("no-such-row"), None);
+        let mine = o.iter().find(|x| x.1 == pa).unwrap().0.clone();
+        let theirs = o.iter().find(|x| x.1 == pb).unwrap().0.clone();
+        let got = phone_gets(&phone.url, &a, &format!("/file/{mine}")).await;
+        assert!(got.ends_with("for the phone"), "{got}");
+        let other = phone_gets(&phone.url, &a, &format!("/file/{theirs}")).await;
+        assert!(other.starts_with("HTTP/1.1 404"), "{other}");
+        n.cancel(&theirs).await;
+        let o = offers(&n.view());
+        assert_eq!(o.iter().find(|x| x.0 == mine).unwrap().2, "done");
+        assert_eq!(o.iter().find(|x| x.0 == theirs).unwrap().2, "cancelled");
+        let late = phone_gets(&phone.url, &b, &format!("/file/{theirs}")).await;
+        assert!(late.starts_with("HTTP/1.1 404"), "{late}");
+        n.clear(&mine).await;
+        assert_eq!(offers(&n.view()).len(), 1);
+        let missing = n.phone_send(None, vec!["/no/such/file".into()]).await;
+        assert_eq!(gone(missing), "send-missing");
+
+        // A name given here shows everywhere, also on rows from before.
+        assert_eq!(gone(n.phone_rename(&pa, "  ").await), "phone-name");
+        assert_eq!(gone(n.phone_rename("ph-x", "Desk").await), "phone-gone");
+        let v = n.phone_rename(&pa, "Front desk").await.unwrap();
+        assert!(
+            v.transfers
+                .iter()
+                .filter(|t| t.peer.as_deref() == Some(&*pa))
+                .all(|t| t.device == "Front desk")
+        );
+
+        // Nobody left, so nobody is guessed to be anybody, and no answer joins two.
+        assert!(
+            n.view()
+                .phone
+                .unwrap()
+                .phones
+                .iter()
+                .all(|p| p.maybe.is_none())
+        );
+        assert_eq!(gone(n.phone_same(&pa, &pb, true).await), "phone-gone");
+        assert_eq!(gone(n.phone_same("ph-x", &pb, false).await), "phone-gone");
+
+        // Removing one changes the code; the other stays.
+        assert_eq!(gone(n.phone_remove("ph-x").await), "phone-gone");
+        let v = n.phone_remove(&pa).await.unwrap().phone.unwrap();
+        assert_ne!((&v.url, &v.qr), (&phone.url, &phone.qr));
+        assert_eq!(v.phones.len(), 1);
+        assert!(
+            phone_gets(&phone.url, &a, "/poll")
+                .await
+                .starts_with("HTTP/1.1 410")
+        );
+        assert!(
+            phone_gets(&phone.url, &b, "/poll")
+                .await
+                .starts_with("HTTP/1.1 200")
+        );
+        assert_eq!(gone(n.phone_text(Some(pa), "x").await), "phone-gone");
+
+        // Off: what was waiting is called off, and nothing can be sent.
+        n.phone_send(Some(pb), vec![path]).await.unwrap();
+        let v = n.set_phone(false).await.unwrap();
+        assert!(v.phone.is_none());
+        assert!(v.transfers.iter().all(|t| t.state != "asking"));
+        assert_eq!(gone(n.phone_text(None, "late").await), "nearby-phone");
+    }
+
+    /// Sends a request to the phone page as a browser would; the whole reply.
+    async fn phone_asks(url: &str, head: &str, body: &str) -> String {
+        let rest = url.trim_start_matches("http://");
+        let (host, base) = rest.split_at(rest.find('/').unwrap());
+        let head = head.replace("BASE", base);
+        let mut tcp = tokio::net::TcpStream::connect(host).await.unwrap();
         let req = format!(
-            "POST {path}/text HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "{head}Host: x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
         tokio::io::AsyncWriteExt::write_all(&mut tcp, req.as_bytes())
@@ -2016,22 +2505,47 @@ mod tests {
         tokio::io::AsyncReadExt::read_to_string(&mut tcp, &mut out)
             .await
             .unwrap();
-        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
-        assert_eq!(
-            lock(&copied).as_slice(),
-            [("your phone".to_string(), body.to_string(), true)]
-        );
-        assert!(
-            n.view()
-                .transfers
-                .iter()
-                .any(|t| t.text.as_deref() == Some(body))
-        );
-        assert!(n.set_phone(false).await.unwrap().phone.is_none());
-        assert_eq!(
-            n.phone_text(Some("late".into())).await.unwrap_err().code,
-            "nearby-phone"
-        );
+        out
+    }
+
+    async fn phone_joins(url: &str, agent: &str) -> String {
+        let head = format!("POST BASE/join HTTP/1.1\r\nUser-Agent: {agent}\r\n");
+        let out = phone_asks(url, &head, "{}").await;
+        out.lines()
+            .find_map(|l| l.strip_prefix("set-cookie: "))
+            .and_then(|c| c.split(';').next())
+            .unwrap()
+            .to_string()
+    }
+
+    async fn phone_gets(url: &str, cookie: &str, path: &str) -> String {
+        let head = format!("GET BASE{path} HTTP/1.1\r\nCookie: {cookie}\r\n");
+        phone_asks(url, &head, "").await
+    }
+
+    async fn phone_says(url: &str, cookie: &str, text: &str) -> String {
+        let head = format!("POST BASE/text HTTP/1.1\r\nCookie: {cookie}\r\n");
+        phone_asks(url, &head, text).await
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn phone_texts_are_kept_to_the_newest_and_files_stay() {
+        use fuselane_nearby::web::PageHost;
+        let n = side("Desk").await.n;
+        let host = PhoneHost(Arc::downgrade(&n));
+        host.receiving("ph-1", "f", "keep.jpg", 10);
+        for i in 0..PHONE_TEXTS + 20 {
+            host.text("ph-1", &format!("m{i}"));
+        }
+        let v = n.view().transfers;
+        let texts: Vec<&str> = v.iter().filter_map(|t| t.text.as_deref()).collect();
+        assert_eq!(texts.len(), PHONE_TEXTS);
+        assert!(texts.contains(&format!("m{}", PHONE_TEXTS + 19).as_str()));
+        assert!(!texts.contains(&"m0"));
+        assert!(v.iter().any(|t| t.name == "keep.jpg"));
+        host.text("ph-1", &"a".repeat(PHONE_TEXT_BYTES));
+        let left = n.view().transfers;
+        assert_eq!(left.iter().filter(|t| t.text.is_some()).count(), 1);
     }
 
     /// The networks a test side has, changed as the test goes.
