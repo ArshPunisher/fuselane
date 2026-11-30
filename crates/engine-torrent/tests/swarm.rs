@@ -734,7 +734,8 @@ async fn the_apps_speed_limit_holds_for_torrents_and_usage_is_counted() {
             if p.done == p.total && p.total > 0 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            // Often: it's all over in three seconds, and a busy machine skips looks.
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await

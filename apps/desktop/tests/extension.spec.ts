@@ -55,6 +55,10 @@ test('buttons say Add, and pills and buttons each line up in one column', async 
     const add = list.getByRole('button', { name: 'Add to Microsoft Edge' })
     await expect(add).toHaveText('Add')
     await expect(list.getByRole('button', { name: 'Turn on in Firefox' })).toBeVisible()
+    // Where they rest: a page slides in as it opens.
+    await page
+      .locator('.page')
+      .evaluate((e) => Promise.all(e.getAnimations().map((m) => m.finished)))
     const boxes = await list.locator('.ext-browser').evaluateAll((rows) =>
       rows.map((r) => {
         const chip = r.querySelector('.ext-chip')!.getBoundingClientRect()
