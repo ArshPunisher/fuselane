@@ -130,6 +130,15 @@ function FileTile({ x, who }: { x: NearbyTransfer; who: boolean }) {
         )}
       </div>
       <div className="tile-acts">
+        {look && (
+          <button
+            className="tile-btn tile-view"
+            aria-label={t('View {name}', { name: x.name })}
+            onClick={() => act((b) => b.nearbyView(x.id))}
+          >
+            <ArrowSquareOut size={14} aria-hidden /> {t('View')}
+          </button>
+        )}
         {running ? (
           <button
             className="tile-btn"
@@ -140,15 +149,6 @@ function FileTile({ x, who }: { x: NearbyTransfer; who: boolean }) {
           </button>
         ) : (
           <>
-            {look && (
-              <button
-                className="tile-btn tile-view"
-                aria-label={t('View {name}', { name: x.name })}
-                onClick={() => act((b) => b.nearbyView(x.id))}
-              >
-                <ArrowSquareOut size={14} aria-hidden /> {t('View')}
-              </button>
-            )}
             {mine &&
               (look ? (
                 <button

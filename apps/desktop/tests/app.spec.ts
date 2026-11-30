@@ -2043,6 +2043,35 @@ test.describe('Nearby', () => {
     await expect(vis).toContainText('Trusted only')
   })
 
+  test('the countdown starts full, never at zero', async ({ page }) => {
+    await openNearby(page)
+    await page.evaluate(() => {
+      const seen: string[] = []
+      ;(window as unknown as { __seen: string[] }).__seen = seen
+      new MutationObserver(() => {
+        const n = document.querySelector('.vis .num')
+        if (n) seen.push(n.textContent ?? '')
+      }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })
+    const vis = page.getByRole('button', { name: /Everyone can see this computer/ })
+    await vis.click()
+    await expect(vis).toContainText(/Everyone(10:00|9:5\d)/)
+    const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen)
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen).not.toContain('0:00')
+  })
+
+  test('a file can be viewed while it is still being sent', async ({ page }) => {
+    await openNearby(page)
+    const p = await sendFile(page, "Ravi's ThinkPad")
+    // Both at once, not one after the other.
+    const both = p
+      .locator('.tile')
+      .filter({ has: page.getByRole('button', { name: /^Cancel/ }) })
+      .filter({ has: page.getByRole('button', { name: /^View/ }) })
+    await expect(both).toHaveCount(1)
+  })
+
   test('an incoming file asks, can be trusted, and a device can be forgotten', async ({ page }) => {
     await openNearby(page, '&nearby=request')
     const ask = page.getByRole('dialog', { name: /wants to send you a file/ })

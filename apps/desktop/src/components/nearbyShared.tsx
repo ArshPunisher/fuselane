@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { DesktopTower, DeviceMobile, DeviceTablet, Laptop } from '@phosphor-icons/react'
 import { useVisibleInterval } from '../lib/poll'
 import { intlLocale, t } from '../lib/i18n'
@@ -41,11 +41,8 @@ export function shortDate(iso: string): string {
 
 /** Seconds left, counting down every second from the backend's last value. */
 export function useSecondsLeft(seconds: number | null): number | null {
-  const until = useRef(seconds === null ? 0 : Date.now() + seconds * 1000)
+  const until = useMemo(() => (seconds === null ? 0 : Date.now() + seconds * 1000), [seconds])
   const [, tick] = useState(0)
-  useEffect(() => {
-    until.current = seconds === null ? 0 : Date.now() + seconds * 1000
-  }, [seconds])
   useVisibleInterval(
     () => {
       if (seconds !== null) tick((n) => n + 1)
@@ -54,7 +51,7 @@ export function useSecondsLeft(seconds: number | null): number | null {
     false,
   )
   if (seconds === null) return null
-  return Math.max(0, Math.round((until.current - Date.now()) / 1000))
+  return Math.max(0, Math.round((until - Date.now()) / 1000))
 }
 
 export const live = (x: NearbyTransfer) =>
