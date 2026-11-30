@@ -23,9 +23,31 @@ Fuselane speaks the open [LocalSend](https://localsend.org) protocol (v2), so th
 - **Who can see this computer:** *Trusted only* (default): no multicast announcements; Fuselane answers only announcements from trusted fingerprints, and refuses others' requests with 403. *Everyone, 10 minutes*: announces and accepts requests (asking first) from anyone, then falls back to trusted only. Nearby is off entirely until the person opens the Send page once.
 - **Limits:** request bodies and JSON are size-capped, at most 1000 files per request, names are cleaned like downloads (no paths, no `..`, no hidden or reserved names), files land in the downloads folder under free names, and a transfer must match the size it announced. One incoming session at a time.
 
-## Phone browser page (B8.12)
+## Phone browser page (B8.12, B11.1)
 
-For phones without an app: Fuselane serves a small page over plain HTTP on the LAN at `http://<this computer>:<port>/p/<token>` (a QR code on the Send page). The random token in the link is the permission: only someone who saw the screen can open it, and it changes each time the page is shown. The page sends files to the computer (they land in the downloads folder) and lists files the person put up for the phone to save. It stops working when the Send page's sharing ends or Fuselane quits. It is plain HTTP because phones would warn about a self-signed certificate; it never leaves the local network.
+For phones without an app: Fuselane serves a small page (`crates/nearby/src/phone.html`) over plain HTTP on the LAN at `http://<this computer>:<port>/p/<token>` (a QR code on the Send page). The random token in the link is the permission: only someone who saw the screen can open it. It stops working when the Send page's sharing ends or Fuselane quits, also on connections still open. It is plain HTTP because phones would warn about a self-signed certificate; it never leaves the local network, and it isn't encrypted (the page says so).
+
+**Each phone is its own** (`phones.rs`). Opening the page makes nobody; the page's script `POST`s `/join`, and that phone gets an id and a random key in an `HttpOnly`, `SameSite=Strict` cookie limited to the link's path. The key is what it asks with, and with it it sees its own chat and its own files, never another phone's.
+
+| Request (under `/p/<token>`) | What it does |
+|---|---|
+| `GET /` | the page (strict CSP, no frames, nothing from elsewhere) |
+| `POST /join` `{touch}` | a key for a new phone; the same phone when it has one. 429 at 20 phones that are here |
+| `GET /poll?after=N` | its name, its files, what it sent, and messages after number N. Asked every 2.5 s; quiet for 15 s means it left |
+| `POST /name` `{name}` | a name typed on the phone ("Arsh's iPhone") |
+| `POST /text` | a message, up to 64 KB (413 says so) |
+| `POST /upload?name=&batch=&i=&n=&bytes=` | one file of a selection; lands in the downloads folder under a free name |
+| `GET /view/<id>` | the same file to look at in the browser (photos, videos, audio, PDF, plain text; with ranges; never HTML or SVG), sandboxed. Looking isn't saving |
+| `GET /file/<id>` | a file offered to this phone; the computer hears when the whole of it was taken |
+
+- **Names:** the browser only says what kind of device it is (iPhone, iPad, Android phone…), so that's the name, numbered when taken. A name typed on the phone makes it "Arsh's iPhone"; a name given on the computer wins. Names are cleaned (no control or direction characters) and short.
+- **Removing a phone** ends its key (410) and changes the link and its code. The phones already here stay: an earlier link works only with the key of a phone that came by it.
+- **The same phone again:** a code scanner can open another browser, which comes as a new phone. When one that was used has left, and a phone of the same kind comes from the same address, the computer asks "Same phone as Arsh's iPhone?". Only a person's Yes puts them together (`nearby_phone_same`); nothing is merged by itself, because an address and a kind don't prove who is holding the phone and a chat would be shown to them. No is remembered.
+- **Not listed:** a phone that came, did nothing and left (a code scanner opens a fresh browser on every scan).
+- **Files on the computer** show as tiles. Small pictures of photos and videos are made in the window from `fuselane-file://<row id>` (`nearby_media.rs`: by row id only, photos and videos only). **View** opens a file with its default app; a kind that could run is shown in its folder instead.
+- **Limits:** 20 phones, 200 messages and 1 MiB of text per phone; the computer keeps the newest 300 phone texts (1 MiB).
+- **Text doesn't touch the clipboard by itself** (B10.7 changed): with several phones chatting, it's copied with the Copy button.
+- **On the computer** a transfer row carries `peer` (a phone's id, or a device's fingerprint, only when it was verified) and `group` (one send to every phone), so a chat is never put together by name.
 
 ## Not in this round
 

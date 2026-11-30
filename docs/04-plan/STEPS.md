@@ -177,6 +177,8 @@ The owner asked for more built-in features that cost nothing to run (no paid tie
 - [x] B10.4 Video and audio from pages: hand pages to yt-dlp, downloads run over every network
 - [x] B10.4b Helpers set themselves up (owner's report 2026-10-14, Windows asked for `winget install yt-dlp`): the first video page fetches pinned, SHA-256-checked yt-dlp, ffmpeg and deno into the app-data folder with progress (`helpers.rs`); a copy the person installed still works; Fuselane's yt-dlp updates itself when a page fails; errors only when setup really failed, with Try again
 - [x] B10.7 Text on the phone page: a phone without the app sends text or a link to this computer's clipboard, and copies text this computer offers
+- [x] B11.1 Nearby redesign: every phone that scans the code is its own device (name, chat, files, removal), all phones at once, the phone page rebuilt for phones and tablets, and the Send page with files and chat beside the radar ([NEARBY.md](../03-architecture/NEARBY.md))
+- [x] B11.2 Remote page redesign ("Core"): a ring with the total speed and how much is here, the add box, downloads by kind with All / Downloading / Finished, Pause all and Resume all, clear offline and wrong-secret states (`crates/rpc/src/page.html`, `apps/desktop/tests/remote-page.spec.ts`)
 - [x] B10.8 Feeds: follow an RSS or Atom feed (podcasts, release files, nightly builds); new files download by themselves, with words to include or skip; torrent items wait to be opened, or start by themselves when the feed allows it
 - [x] B10.9 Watch folder: .torrent files, Metalinks and .txt lists of links put in a chosen folder start by themselves, then are renamed .added or .failed (works with media tools' "torrent blackhole")
 
