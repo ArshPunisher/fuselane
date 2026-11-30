@@ -36,7 +36,7 @@ For phones without an app: Fuselane serves a small page (`crates/nearby/src/phon
 | `GET /poll?after=N` | its name, its files, what it sent, and messages after number N. Asked every 2.5 s; quiet for 15 s means it left |
 | `POST /name` `{name}` | a name typed on the phone ("Arsh's iPhone") |
 | `POST /text` | a message, up to 64 KB (413 says so) |
-| `POST /upload?name=&batch=&i=&n=&bytes=` | one file of a selection; lands in the downloads folder under a free name |
+| `POST /upload?name=&batch=&i=&n=&bytes=&as=` | one file of a selection; lands in the downloads folder under a free name. `as` is the page's own id for the file: sent again under it, it isn't saved twice |
 | `GET /view/<id>` | the same file to look at in the browser (photos, videos, audio, PDF, plain text; with ranges; never HTML or SVG), sandboxed. Looking isn't saving |
 | `GET /file/<id>` | a file offered to this phone; the computer hears when the whole of it was taken |
 

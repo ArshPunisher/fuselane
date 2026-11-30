@@ -30,7 +30,10 @@ async function computer(page: Page) {
     down: false,
     name: 'iPhone',
     files: [] as { id: string; name: string; size: number }[],
-    sent: [] as { id: string; name: string; size: number }[],
+    sent: [] as { id: string; name: string; size: number; as?: string | null }[],
+    batches: [] as (string | null)[],
+    loseUpload: false,
+    slowPoll: 0,
     messages: [] as Msg[],
     uploads: [] as string[],
     uploadStatus: 200,
@@ -56,11 +59,15 @@ async function computer(page: Page) {
     }
     if (!s.joined) return route.fulfill({ status: 401, body: 'Open the page first.' })
     if (path === '/poll') {
+      const wait = s.slowPoll
+      s.slowPoll = 0
+      const files = [...s.files]
       const after = Number(url.searchParams.get('after'))
+      if (wait) await new Promise((done) => setTimeout(done, wait))
       return json({
         name: s.name,
         model: 'iPhone',
-        files: s.files,
+        files,
         sent: s.sent,
         chat: s.chat,
         messages: s.messages.filter((m) => m.n > after),
@@ -87,11 +94,16 @@ async function computer(page: Page) {
     if (path === '/upload') {
       const name = url.searchParams.get('name') ?? ''
       s.uploads.push(name)
+      s.batches.push(url.searchParams.get('batch'))
       if (s.slow) await new Promise((r) => setTimeout(r, s.slow))
       if (s.uploadStatus !== 200)
         return route.fulfill({ status: s.uploadStatus, body: 'The computer stopped this file.' })
-      const f = { id: `s${s.sent.length}`, name, size: 2000 }
+      const f = { id: `s${s.sent.length}`, name, size: 2000, as: url.searchParams.get('as') }
       s.sent.unshift(f)
+      if (s.loseUpload) {
+        s.loseUpload = false
+        return route.abort()
+      }
       return json(f)
     }
     if (path.startsWith('/view/')) return route.fulfill({ contentType: 'image/png', body: PIXEL })
@@ -207,6 +219,59 @@ test('picking more while sending queues it', async ({ page }) => {
   ])
   await expect(page.locator('.tl', { hasText: 'later.pdf' })).toContainText('Sent')
   expect(s.uploads).toEqual(['IMG_0.jpg', 'later.pdf'])
+})
+
+test('a file whose answer got lost is not sent again', async ({ page }) => {
+  const s = await computer(page)
+  await open(page)
+  s.loseUpload = true
+  await page.setInputFiles('#in-files', photos(2))
+  await expect(page.getByText('0 of 2 sent.')).toBeVisible()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByText('2 files sent')).toBeVisible()
+  expect(s.uploads).toEqual(['IMG_0.jpg', 'IMG_1.jpg'])
+  // The same file picked anew is sent: it was asked for.
+  await page.setInputFiles('#in-files', photos(1))
+  await expect.poll(() => s.uploads.length).toBe(3)
+})
+
+test('selections picked while sending stay apart, also after one failed', async ({ page }) => {
+  const s = await computer(page)
+  s.slow = 600
+  await open(page)
+  await page.setInputFiles('#in-photos', photos(2))
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+  for (const name of ['a.pdf', 'b.pdf'])
+    await page.setInputFiles('#in-files', [
+      { name, mimeType: 'application/pdf', buffer: Buffer.alloc(10) },
+    ])
+  s.uploadStatus = 400
+  await expect(page.getByText('0 of 4 sent.')).toBeVisible()
+  s.uploadStatus = 200
+  s.slow = 0
+  s.uploads.length = 0
+  s.batches.length = 0
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => s.uploads).toEqual(['IMG_0.jpg', 'IMG_1.jpg', 'a.pdf', 'b.pdf'])
+  expect(s.batches[0]).toBe(s.batches[1])
+  expect(new Set(s.batches).size).toBe(3)
+})
+
+test('an outdated answer never replaces newer files', async ({ page }) => {
+  const s = await computer(page)
+  await open(page)
+  await expect(page.getByText('Connected').first()).toBeVisible()
+  s.slowPoll = 2000 // the next answer is of now, and comes late
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.waitForTimeout(200)
+  s.files = [{ id: 'o1', name: 'new.pdf', size: 10 }]
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  const tile = page.locator('.tl', { hasText: 'new.pdf' })
+  await expect(tile).toBeVisible()
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(150)
+    expect(await tile.count()).toBe(1)
+  }
 })
 
 test('the chat: new messages, copy, long ones fold, and nothing in them is run', async ({

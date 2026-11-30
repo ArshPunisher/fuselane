@@ -668,6 +668,22 @@ impl<H: PageHost> Shared<H> {
         else {
             return plain(StatusCode::LENGTH_REQUIRED, "The file's size is missing.");
         };
+        let sent_as = q
+            .get("as")
+            .filter(|v| !v.is_empty() && v.len() <= 64)
+            .cloned();
+        // It came before and only the answer got lost: not saved a second time.
+        // (The page asks first; this is for one that couldn't.)
+        let came = sent_as.as_deref().and_then(|a| {
+            let b = lock(&self.book);
+            b.phones.came_as(&b.phones.now(phone), a)
+        });
+        if let Some(came) = came {
+            let _ = http_body_util::Limited::new(req.into_body(), 1 << 20)
+                .collect()
+                .await;
+            return json(&serde_json::json!(came));
+        }
         // With the phone's id: two phones can't share (or stop) a selection.
         let batch = q
             .get("batch")
@@ -703,6 +719,7 @@ impl<H: PageHost> Shared<H> {
         let result = self.receive(req, &part, size, &id, phone).await;
         match result {
             Ok(()) => {
+                let mut twice = None;
                 // Saved only if the phone is still here, decided together with
                 // Remove and Stop (they take the same lock).
                 let saved = {
@@ -716,6 +733,12 @@ impl<H: PageHost> Shared<H> {
                     {
                         // Cancelled while the last of it was written.
                         Err((StatusCode::BAD_REQUEST, "The computer stopped this file."))
+                    } else if let Some(came) =
+                        sent_as.as_deref().and_then(|a| b.phones.came_as(&phone, a))
+                    {
+                        // The same file came another way meanwhile.
+                        twice = Some(came);
+                        Err((StatusCode::OK, ""))
                     } else {
                         let target = free_name(&self.inbox, &clean);
                         Ok(std::fs::rename(&part, &target).map(|()| {
@@ -727,6 +750,7 @@ impl<H: PageHost> Shared<H> {
                                 id: id.clone(),
                                 name,
                                 size,
+                                sent_as,
                             };
                             b.phones.sent(&phone, sent.clone());
                             (target, sent)
@@ -751,7 +775,10 @@ impl<H: PageHost> Shared<H> {
                     Err((code, why)) => {
                         let _ = std::fs::remove_file(&part);
                         self.host.received(&id, Err("cancelled".into()));
-                        plain(code, why)
+                        match twice {
+                            Some(came) => json(&serde_json::json!(came)),
+                            None => plain(code, why),
+                        }
                     }
                 }
             }

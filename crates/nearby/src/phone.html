@@ -1629,6 +1629,12 @@
       const queue = [] // picked while something was going
       const here = new Map() // what this page sent: id → {url, pic}
       const pics = new WeakMap() // a file's small picture, once made
+      const ids = new WeakMap() // a file's own id: the same when it's sent again
+      const idOf = (f) => {
+        if (!ids.has(f))
+          ids.set(f, Math.random().toString(36).slice(2, 12) + Date.now().toString(36))
+        return ids.get(f)
+      }
       function start(files) {
         if (!files.length) return
         if (S.send && S.send.phase === 'sending') {
@@ -1642,20 +1648,34 @@
         const total = files.reduce((n, f) => n + f.size, 0)
         // One selection is one batch: the computer shows it as a single tile.
         const batch = Math.random().toString(36).slice(2, 12) + Date.now().toString(36)
-        const s = (S.send = { phase: 'sending', i: 1, n: files.length, p: 0, rest: files, why: '' })
+        const s = (S.send = {
+          phase: 'sending',
+          i: 1,
+          n: files.length,
+          p: 0,
+          rest: [files],
+          why: '',
+        })
         let before = 0
         render()
         for (let i = 0; i < files.length; i++) {
           const f = files[i]
           s.i = i + 1
           s.now = f
+          // It came, and only the answer got lost.
+          const came = S.sent.find((x) => x.as === idOf(f))
+          if (came) {
+            here.set(came.id, { file: f, url: '', at: Date.now() })
+            before += f.size
+            continue
+          }
           picture(f).then(render)
           render()
           const why = await new Promise((done) => {
             const x = (xhr = new XMLHttpRequest())
             x.open(
               'POST',
-              `${base}/upload?name=${encodeURIComponent(f.name)}&batch=${batch}&i=${i}&n=${files.length}&bytes=${total}`,
+              `${base}/upload?name=${encodeURIComponent(f.name)}&batch=${batch}&i=${i}&n=${files.length}&bytes=${total}&as=${idOf(f)}`,
             )
             // Nothing moved for a minute: it's kept to send again.
             let stall = 0
@@ -1696,16 +1716,17 @@
           if (why) {
             s.phase = 'bad'
             s.why = why
-            const later = [...queue.splice(0).flat(), ...(held ? held.rest : [])]
-            s.rest = [...files.slice(i), ...later]
-            s.n += later.length
+            // Each selection stays its own.
+            const later = [...queue.splice(0), ...(held ? held.rest : [])]
+            s.rest = [files.slice(i), ...later]
+            s.n += later.flat().length
             s.sent = i
             return render()
           }
           before += f.size
         }
-        const more = queue.splice(0).flat()
-        if (more.length) return sendAll(more, held)
+        const more = queue.shift()
+        if (more) return sendAll(more, held)
         if (held) {
           S.send = held
           return render()
@@ -2113,9 +2134,11 @@
           render()
         }
         if (a === 'rest') {
-          const f = S.send.rest
+          const [first, ...others] = S.send.rest
           S.send = null
-          start(f)
+          queue.push(...others)
+          // What has come by now is known before anything is sent again.
+          poll().finally(() => start(first))
         }
         if (a === 'retry') {
           S.conn = 'wait'

@@ -864,3 +864,61 @@ async fn a_selection_cancelled_while_its_file_is_written_saves_nothing() {
     assert_eq!(std::fs::read_dir(inbox.path()).unwrap().count(), 0);
     host.0.lock().unwrap().take();
 }
+
+#[tokio::test]
+async fn a_file_sent_again_after_its_answer_got_lost_is_saved_once() {
+    let inbox = tempfile::tempdir().unwrap();
+    let log = Arc::new(Log::default());
+    let page = PhonePage::start(log.clone(), inbox.path().to_path_buf(), "Mac".into())
+        .await
+        .unwrap();
+    let me = join(&page, "(iPhone)").await;
+    let other = join(&page, "(iPad)").await;
+    let up = |a: &str| post(&format!("/p/{}/upload?name=a.txt&as={a}", page.token()), 4);
+    let first = http(&page, &with(&me, &up("k1")), b"data").await;
+    assert_eq!(first.0, 200);
+    assert_eq!(http(&page, &with(&me, &up("k1")), b"data").await, first);
+    let saved = || std::fs::read_dir(inbox.path()).unwrap().count();
+    assert_eq!((saved(), log.0.lock().unwrap().len()), (1, 1));
+    // Another file, and another phone's with the same id, are their own.
+    assert_eq!(http(&page, &with(&me, &up("k2")), b"data").await.0, 200);
+    assert_eq!(http(&page, &with(&other, &up("k1")), b"data").await.0, 200);
+    assert_eq!(saved(), 3);
+}
+
+#[tokio::test]
+async fn the_same_file_arriving_twice_at_once_is_saved_once() {
+    let inbox = tempfile::tempdir().unwrap();
+    let page = PhonePage::start(
+        Arc::new(Log::default()),
+        inbox.path().to_path_buf(),
+        "Mac".into(),
+    )
+    .await
+    .unwrap();
+    let me = join(&page, "(iPhone)").await;
+    let head = with(
+        &me,
+        &post(&format!("/p/{}/upload?name=a.txt&as=k", page.token()), 4),
+    );
+    // Both are past the first look before either has all of its bytes.
+    let mut open = vec![];
+    for _ in 0..2 {
+        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", page.addr.port()))
+            .await
+            .unwrap();
+        s.write_all(head.as_bytes()).await.unwrap();
+        s.write_all(b"da").await.unwrap();
+        open.push(s);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    for s in &mut open {
+        s.write_all(b"ta").await.unwrap();
+    }
+    for s in &mut open {
+        let mut out = String::new();
+        s.read_to_string(&mut out).await.unwrap();
+        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+    }
+    assert_eq!(std::fs::read_dir(inbox.path()).unwrap().count(), 1);
+}

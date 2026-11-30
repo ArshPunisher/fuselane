@@ -17,6 +17,8 @@ pub struct Tuning {
     /// Messages and bytes kept per phone; the oldest go first.
     pub messages: usize,
     pub message_bytes: usize,
+    /// Ids of its messages kept, longer than the messages: a retry can come late.
+    pub heard: usize,
     /// Files it sent that the page still lists.
     pub sent: usize,
     /// Characters of a name typed on the phone, and of one given on the computer.
@@ -28,6 +30,7 @@ pub const TUNING: Tuning = Tuning {
     phones: 20,
     left_after: Duration::from_secs(15),
     messages: 200,
+    heard: 1000,
     message_bytes: 1 << 20,
     sent: 100,
     name: 24,
@@ -49,6 +52,9 @@ pub struct Sent {
     pub id: String,
     pub name: String,
     pub size: u64,
+    /// The id the phone gave it: sent again (the answer got lost), it's known.
+    #[serde(rename = "as")]
+    pub sent_as: Option<String>,
 }
 
 /// A message in a phone's chat.
@@ -97,6 +103,8 @@ struct Entry {
     aliased: bool,
     seen: Instant,
     messages: VecDeque<Message>,
+    /// Messages from it by the id it gave: their number and time.
+    heard: VecDeque<(String, u64, u64)>,
     offers: Vec<Offer>,
     /// With the order it came in, across every phone.
     sent: VecDeque<(u64, Sent)>,
@@ -284,6 +292,7 @@ impl Phones {
             aliased: false,
             seen: Instant::now(),
             messages: VecDeque::new(),
+            heard: VecDeque::new(),
             offers: vec![],
             sent: VecDeque::new(),
             used: false,
@@ -406,6 +415,11 @@ impl Phones {
         };
         p.keys.extend(gone.keys);
         p.messages.extend(gone.messages);
+        p.heard.extend(gone.heard);
+        p.heard.make_contiguous().sort_by_key(|h| h.1);
+        while p.heard.len() > TUNING.heard {
+            p.heard.pop_front();
+        }
         p.messages.make_contiguous().sort_by_key(|m| m.n);
         p.offers.splice(0..0, gone.offers);
         p.sent.extend(gone.sent);
@@ -467,18 +481,28 @@ impl Phones {
     /// lost), it's the one already here, and false.
     pub fn hear(&mut self, id: &str, text: &str, sent_as: Option<&str>) -> Option<(Message, bool)> {
         if let Some(key) = sent_as
-            && let Some(m) = self
-                .at(id)?
-                .messages
-                .iter()
-                .find(|m| m.from == "me" && m.sent_as.as_deref() == Some(key))
+            && let Some((_, n, at)) = self.at(id)?.heard.iter().find(|h| h.0 == key)
         {
-            return Some((m.clone(), false));
+            let m = Message {
+                n: *n,
+                from: "me",
+                text: text.to_string(),
+                at: *at,
+                sent_as: Some(key.to_string()),
+            };
+            return Some((m, false));
         }
         let mut m = self.say(id, "me", text)?;
         m.sent_as = sent_as.map(str::to_string);
-        if let Some(last) = self.at_mut(id)?.messages.back_mut() {
+        let p = self.at_mut(id)?;
+        if let Some(last) = p.messages.back_mut() {
             last.sent_as.clone_from(&m.sent_as);
+        }
+        if let Some(key) = &m.sent_as {
+            p.heard.push_back((key.clone(), m.n, m.at));
+            if p.heard.len() > TUNING.heard {
+                p.heard.pop_front();
+            }
         }
         Some((m, true))
     }
@@ -519,6 +543,15 @@ impl Phones {
                 p.sent.pop_front();
             }
         }
+    }
+
+    /// The file it sent under this id, when it has come.
+    pub fn came_as(&self, id: &str, sent_as: &str) -> Option<Sent> {
+        self.at(id)?
+            .sent
+            .iter()
+            .find(|s| s.1.sent_as.as_deref() == Some(sent_as))
+            .map(|s| s.1.clone())
     }
 
     /// What it sent, newest first.
@@ -694,6 +727,7 @@ mod tests {
                     id: format!("s{i}"),
                     name: "a.jpg".into(),
                     size: 1,
+                    sent_as: None,
                 },
             );
         }
@@ -724,6 +758,7 @@ mod tests {
                 id: "s".into(),
                 name: "x.jpg".into(),
                 size: 1,
+                sent_as: None,
             },
         );
         p.join("b".into(), "kb".into(), "iPhone", "", ip(7));
@@ -760,6 +795,19 @@ mod tests {
     }
 
     #[test]
+    fn a_message_sent_again_is_known_after_its_chat_moved_on() {
+        let mut p = with(1);
+        let (first, new) = p.hear("p0", "hello", Some("k")).unwrap();
+        assert!(new);
+        for i in 0..TUNING.messages + 5 {
+            p.hear("p0", "more", Some(&format!("m{i}")));
+        }
+        assert!(p.messages("p0", 0).iter().all(|m| m.n != first.n));
+        let (again, new) = p.hear("p0", "hello", Some("k")).unwrap();
+        assert_eq!((again.n, again.at, new), (first.n, first.at, false));
+    }
+
+    #[test]
     fn a_phone_said_to_be_another_one_is_not_asked_about_again() {
         let ip = Some(IpAddr::from([10, 0, 0, 2]));
         let mut p = Phones::default();
@@ -791,6 +839,7 @@ mod tests {
                     id: id.into(),
                     name: "x".into(),
                     size: 1,
+                    sent_as: None,
                 },
             );
         }
