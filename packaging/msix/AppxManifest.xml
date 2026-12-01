@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fuselane's Microsoft Store package (packaging/windows-msix.ps1 fills the {{...}} values).
+  The Store signs it with Microsoft's certificate: Smart App Control and SmartScreen trust it
+  from the first install, and Windows shows our publisher name (ClearCraft Labs).
+
+  - Identity Name, Publisher and PublisherDisplayName must be the ones Partner Center gives the
+    reserved app (Product identity page). CI reads them from the repository variables
+    MSIX_IDENTITY_NAME (ClearCraftLabs.Fuselane), MSIX_PUBLISHER (the CN=... line) and
+    MSIX_PUBLISHER_DISPLAY_NAME (ClearCraft Labs).
+  - runFullTrust: Fuselane is a normal desktop program (see README.md for the Store's
+    justification text). The Store copy has no videos from pages, no self-updater, no start
+    at login and no browser-extension helper (apps/desktop/src-tauri/src/store.rs), so this
+    manifest has no startup task and does not ask for unvirtualizedResources.
+  - The network capabilities: downloading and uploading (internetClient), Nearby and the
+    phone page accepting connections (internetClientServer, privateNetworkClientServer).
+  - Links and files: fuselane:// (Fuse Send links), magnet: and .torrent files, the same
+    three the installer registers (windows/hooks.nsh). A full-trust program gets the link or
+    the file path as its first argument ("%1"), which is how it already reads them
+    (src/opens.rs). Windows lists Fuselane for them; it doesn't take over as the default.
+  - Firewall: Nearby (LocalSend's protocol) listens on TCP and receives announcements on UDP
+    port 53317. The rule covers only this program, only that port, only inbound, and only on
+    Private and Domain networks, never Public ones. Other ports Fuselane opens are not in
+    the rule: the phone page and Nearby's fallback (when 53317 is taken) use a free port the
+    system picks, and remote control uses the port its owner sets.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop2 rescap">
+
+  <Identity
+    Name="{{IDENTITY_NAME}}"
+    Publisher="{{PUBLISHER}}"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Fuselane</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Downloads and uploads over every network at once: Wi-Fi, a tethered phone and Ethernet, with torrents, Fuse Send and Nearby.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Fuselane" Executable="{{EXE}}" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Fuselane"
+        Description="Downloads over every network at once."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square71x71Logo="Assets\Square71x71Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <uap3:Extension Category="windows.protocol" Executable="{{EXE}}" EntryPoint="Windows.FullTrustApplication">
+          <uap3:Protocol Name="fuselane" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>Fuse Send link</uap:DisplayName>
+          </uap3:Protocol>
+        </uap3:Extension>
+        <uap3:Extension Category="windows.protocol" Executable="{{EXE}}" EntryPoint="Windows.FullTrustApplication">
+          <uap3:Protocol Name="magnet" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>Magnet link</uap:DisplayName>
+          </uap3:Protocol>
+        </uap3:Extension>
+        <uap3:Extension Category="windows.fileTypeAssociation" Executable="{{EXE}}" EntryPoint="Windows.FullTrustApplication">
+          <uap3:FileTypeAssociation Name="torrent" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>BitTorrent file</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.torrent</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <Capability Name="internetClientServer" />
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Extensions>
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="{{EXE}}">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="domainAndPrivate" LocalPortMin="53317" LocalPortMax="53317" />
+        <desktop2:Rule Direction="in" IPProtocol="UDP" Profile="domainAndPrivate" LocalPortMin="53317" LocalPortMax="53317" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
+</Package>

@@ -1,0 +1,70 @@
+name: Windows Store package
+
+# Builds Fuselane's Microsoft Store package (packaging/windows-msix.ps1) and tests it on a
+# real Windows machine: installed with a throwaway certificate, started the way the Start
+# menu does, checked to run from its package and to say that its updater, videos from pages,
+# start at login and browser-extension helper are off, then removed. The package left as an
+# artifact is the unsigned one to upload in Partner Center (the Store signs it).
+# Run it before every Store submission (packaging/msix/README.md). It doesn't touch the
+# release workflow and publishes nothing.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'packaging/msix/**'
+      - 'packaging/windows-msix.ps1'
+      - 'apps/desktop/src-tauri/src/store.rs'
+      - '.github/workflows/windows-store.yml'
+
+concurrency:
+  group: windows-store-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  msix:
+    name: Build and test the Store package
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust target
+        shell: bash
+        run: rustup target add x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: windows-store
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the app (as the release does, no installer)
+        shell: bash
+        run: pnpm --filter @fuselane/desktop tauri build --target x86_64-pc-windows-msvc --no-bundle
+      - name: Pack, install, start and remove the Store package
+        shell: pwsh
+        env:
+          # Partner Center's identity for the reserved app (repository variables:
+          # ClearCraftLabs.Fuselane, the CN=... publisher line, ClearCraft Labs). Without
+          # them a test identity is used and the Store would refuse the package.
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: ./packaging/windows-msix.ps1 -Exe target/x86_64-pc-windows-msvc/release/fuselane-desktop.exe -Out msix -Test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuselane-store-msix
+          path: msix/*.msix
+          if-no-files-found: error
+          retention-days: 14
