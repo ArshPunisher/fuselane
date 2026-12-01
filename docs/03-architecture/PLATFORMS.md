@@ -41,7 +41,7 @@
 | Disk | `FSCTL_SET_SPARSE`; `SetFileInformationByHandle(FileAllocationInfo)`; retry renames on EPERM/EBUSY (antivirus); wait for the handle to close |
 | Policy gotcha | Windows may disconnect Wi-Fi when Ethernet is plugged in, so the app has a guided fix |
 | Integration | No default handler registration (respect existing torrent clients); "Open with" works; taskbar progress; tray; Zone.Identifier on published files |
-| Packaging | NSIS per-user installer (folder can be changed), x64 + ARM64, unsigned (ADR 0009); winget |
+| Packaging | NSIS per-user installer (folder can be changed), x64 + ARM64, unsigned (ADR 0009); winget; Microsoft Store MSIX (`packaging/msix`, x64, signed by the Store, [ADR 0015](../adr/0015-microsoft-store-build.md): no videos from pages, no in-app updater, no start at login, no browser-extension helper; `src/store.rs`) |
 | CI | `windows-latest` for build + tests + tauri-driver e2e; `windows-11-arm` optional |
 | Gotchas | NSIS declaration order matters and warnings are errors; kill whole process trees in tests (L-96); `aws-lc-rs` needs CMake/NASM, so use the `ring` provider if that's painful |
 

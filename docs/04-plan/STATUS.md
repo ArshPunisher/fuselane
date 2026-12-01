@@ -27,6 +27,14 @@
 
 ## Log
 
+### 2026-12-01, Microsoft Store package (MSIX), option A (not committed)
+
+- **Decision (owner):** the Store copy has everything except videos from pages (option A); in the first version it also has no start at login and no browser-extension helper (both need a package-safe route). ADR 0015.
+- **Done:** `store.rs` (detects an MSIX package with `GetCurrentPackageFullName`, pure decision functions, tests with an injected flag). In the Store copy: no self-update (window, `fuselane update`, startup window), no yt-dlp/deno/ffmpeg fetched, found or run and page videos refused from every entry (window, extension, local API) with one plain message, no browser-helper registration, start at login refused, helper licences hidden, plain notes in Settings, the welcome and New download. ffmpeg is not bundled: only page videos use it. `packaging/msix` (manifest with `fuselane`, `magnet`, `.torrent` and a firewall rule for port 53317 on Private and Domain networks, icons rendered from the brand icon), `packaging/windows-msix.ps1` (`-Test` installs, starts and removes a signed test copy), `.github/workflows/windows-store.yml`. Playwright tests for the Store states at 1440 and 375 px.
+- **Follow-up (review):** the Store copy no longer shares anything with an installer copy: own data folder `Fuselane Store` (`core::home`, detection moved to `fuselane_storage::package`), own Tauri identifier and web view profile, own Credential Manager service name, own local API pipe; an unexpected package-detection answer is logged once. The CLI keeps the normal folder, so `fuselane` commands never act on a Store copy's list. Table in `packaging/msix/README.md`.
+- **Not verified:** nothing has run on Windows (the Windows target needs the MSVC C toolchain, so `cargo check` for it was not possible here); the PowerShell script was not parsed; the manifest was only checked for well-formed XML.
+- **Next:** run the Windows Store package workflow; try the package on a real PC (see `packaging/msix/README.md`, "What else would differ"); submit in Partner Center.
+
 ### 2026-12-01, SignPath dropped
 
 - **Done:** every current statement that Windows signing through SignPath is coming is gone (README, docs, ADR 0009, the website). Dated history and research keep theirs. Microsoft Store name "Fuselane" reserved (ClearCraftLabs.Fuselane, 9P5G97S091FH). winget PR 474317 moved to 1.2.0.

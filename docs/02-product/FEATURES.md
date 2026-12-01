@@ -40,6 +40,7 @@ Design in [`../03-architecture/BROWSER-EXTENSION.md`](../03-architecture/BROWSER
 |---|---|
 | macOS: ad-hoc signing, one-line install script, own Homebrew tap, illustrated "Open Anyway" guide (no paid notarization, ADR 0009) | P0 |
 | Windows signing, only if it is free and shows our own publisher name (ADR 0009) | P1 |
+| Microsoft Store package (MSIX): signed by Microsoft at no cost, our publisher name, updates from the Store; no videos from pages, no start at login and no browser-extension helper in the first version (ADR 0015) | P1 |
 | Signed auto-update with real semver (pre-release to release ordering tested) | P0 |
 | Packaged app smoke-tested in CI on all three OSes | P0 |
 | SHA-256 checksums and build provenance attestations on every release | P0 |
