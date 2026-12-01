@@ -10,7 +10,6 @@ says what is waiting and on whom. Last updated 2026-10-10.
 | **Flatpak app id** before the first Flathub submission (after 1.0) | Flathub ids are permanent | `app.fuselane.Fuselane` is used (fuselane.app domain, verifiable); the other choice is `io.github.arshpunisher.Fuselane` (`packaging/flatpak/README.md`) |
 | Chrome Web Store review of extension 0.2.0 (submitted 2026-10-10) | Publishes by itself once approved | Nothing to do; check the dashboard if it's rejected |
 | Firefox Add-ons and Edge Add-ons listings (free) | Same, for Firefox and Edge users | Same zip flow; Firefox gets its own build (`build:firefox`) |
-| SignPath approval (applied 2026-10-08) | Signed Windows installers | Wait for their email, then add the secrets |
 | Renovate app (optional) | Automatic dependency updates | Install the free Renovate GitHub app on the repo |
 | A phone to tether (Q10) | Real tests of USB tethering on macOS, Windows and Linux | Plug in a phone when convenient |
 

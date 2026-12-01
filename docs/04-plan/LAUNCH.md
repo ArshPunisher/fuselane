@@ -4,7 +4,7 @@ How Fuselane 1.0 meets people. Everything here is free to do; nothing needs a pa
 
 ## Before launch day
 
-- **The build people get is the build we tested.** 1.0 only after the real-hardware checklist passes ([HARDWARE-CHECKLIST.md](../05-quality/HARDWARE-CHECKLIST.md)), two weeks of clean 24 h soaks (9.1), and signed Windows installers if SignPath has approved (4.3).
+- **The build people get is the build we tested.** 1.0 only after the real-hardware checklist passes ([HARDWARE-CHECKLIST.md](../05-quality/HARDWARE-CHECKLIST.md)), two weeks of clean 24 h soaks (9.1).
 - **Install paths ready:** DMG and install script (macOS), Homebrew cask, winget manifest merged (9.3), Flathub submitted (4.4), AppImage/deb/rpm on the release page, the Chrome extension published.
 - **Site:** fuselane.app with the guide, FAQ and download page; Google Search Console verified and the sitemap submitted.
 - **Assets** (made once, used everywhere):

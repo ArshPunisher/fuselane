@@ -30,7 +30,7 @@
 1. **Bond everything.** Downloads (HTTP range, torrents) and uploads (S3-compatible multipart) over every usable network. Each network's sockets are pinned to it properly on every OS.
 2. **Never corrupt, never lose.** Check every server answer, check against the disk before resuming, persist crash-safe, and never mark a short file complete.
 3. **Capture from the browser.** Extensions hand downloads over with their cookies and headers, so authenticated links work.
-4. **Trustworthy distribution at zero cost** ([ADR 0009](../adr/0009-zero-cost-policy.md)). Windows signed through SignPath (free for open source); macOS ad-hoc signed with a one-line install script and a Homebrew tap; signed auto-updates (minisign); reproducible CI builds with provenance. Users never have to type security commands.
+4. **Trustworthy distribution at zero cost** ([ADR 0009](../adr/0009-zero-cost-policy.md)). Windows installer unsigned for now (no paid or third-party signing); macOS ad-hoc signed with a one-line install script and a Homebrew tap; signed auto-updates (minisign); reproducible CI builds with provenance. Users never have to type security commands.
 5. **Light and fast.** A native Rust core (a few MB, low RAM), with a web UI only for the window.
 6. **Honest UX.** Say when bonding *can't* help (same router, same subnet, an IP-locked link) and show each network's real contribution.
 

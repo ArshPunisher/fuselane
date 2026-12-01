@@ -39,7 +39,7 @@ Design in [`../03-architecture/BROWSER-EXTENSION.md`](../03-architecture/BROWSER
 | Feature | P |
 |---|---|
 | macOS: ad-hoc signing, one-line install script, own Homebrew tap, illustrated "Open Anyway" guide (no paid notarization, ADR 0009) | P0 |
-| Windows Authenticode signing through SignPath Foundation (free for open source) | P0 |
+| Windows signing, only if it is free and shows our own publisher name (ADR 0009) | P1 |
 | Signed auto-update with real semver (pre-release to release ordering tested) | P0 |
 | Packaged app smoke-tested in CI on all three OSes | P0 |
 | SHA-256 checksums and build provenance attestations on every release | P0 |

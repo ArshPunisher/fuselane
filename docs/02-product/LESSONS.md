@@ -128,7 +128,7 @@ The engine edge cases from that research each become a test case; the list is tr
 
 | ID | Rule | Evidence | Guard |
 |---|---|---|---|
-| L-72 | **Sign everything we can for free from the first public build, and never make users type security commands** (SignPath on Windows; ad-hoc + install script + Homebrew tap on macOS, ADR 0009). Unsigned builds plus `xattr` instructions are a top support burden for apps like this. | User reports | Release job checks signatures; first-launch test per install path |
+| L-72 | **Sign everything we can for free from the first public build, and never make users type security commands** (nothing on Windows yet; ad-hoc + install script + Homebrew tap on macOS, ADR 0009). Unsigned builds plus `xattr` instructions are a top support burden for apps like this. | User reports | Release job checks signatures; first-launch test per install path |
 | L-73 | Build every target on its native runner; never ship one OS's native modules in another OS's package. Assert package contents after packaging. | 8cc15e4 (rc.12 Windows torrent crash) | Package-content check in CI |
 | L-74 | Set the architecture explicitly for every target and put it in the artifact name. | f892510 | CI matrix |
 | L-75 | Smoke-launch the **packaged** app in CI on every OS. | Part 6 §5.4 | `fuselane --version` and the app's headless self-test in CI |

@@ -11,7 +11,7 @@ Principle: **every risk has a test at the cheapest level that can catch it**, an
 | **L2 Integration (in-process)** | Engine against the **testkit fault server**: ranges, redirects, stalls at exact bytes, 206 lies, ETag rotation, 429 with Retry-After (seconds and HTTP date), gzip, IP-locked responses, expired links; storage on temp dirs; SQLite migrations; fake S3 for uploads; local torrent swarm | nextest, axum testkit, turmoil, fake `Pinner` | Every PR, all 3 OSes | < 10 min |
 | **L3 Network lab** | **Real multi-interface** on Linux: client and server namespaces, 2–3 veth links shaped with `tc netem` (rate, delay, loss), per-link DNS; throughput sum, failover (link down mid-transfer), address change, IP-locked link, captive-portal mimic | `tools/netlab`, sudo on GitHub runners | Every PR touching `netif/transport/engine-*`; full run nightly | < 15 min |
 | **L4 App e2e** | Real app: start a download, pause and resume, quit and relaunch, limits, selection actions, error screens; UI with mocked IPC for fast UI tests | tauri-driver (Linux, Windows), Playwright + `mockIPC`, axe | PR: smoke subset; nightly: full | smoke < 10 min |
-| **L5 Packaged smoke** | Build the installer on its native runner, install it, launch it headless (`--self-test`): version, DB opens, `Pinner::self_test`, package contents (no foreign native modules, L-73) | CI release-like job | Every PR to `main` (unsigned), every release (signed) | < 20 min |
+| **L5 Packaged smoke** | Build the installer on its native runner, install it, launch it headless (`--self-test`): version, DB opens, `Pinner::self_test`, package contents (no foreign native modules, L-73) | CI release-like job | Every PR to `main` (unsigned), every release (signed as released; Windows unsigned, ADR 0009) | < 20 min |
 | **L6 Chaos and soak** | Model-based random sequences (pause, resume, network down/up, disk full, quit, crash, ETag change, stall), shrinking, seed replay; 24 h soak with leak checks (memory, handles, sockets), §7 | proptest state machines, netlab, `tools/soak.sh` | Nightly (50 seeds), weekly soak | – |
 | **L7 Performance** | Benchmarks: throughput with 1/2/3 links in netlab, CPU per Gbit, UI push cost at 10k blocks, scheduler cost | criterion, netlab | Nightly; a regression > 10% fails | – |
 | **L8 Real hardware** | Wi-Fi + phone USB tether (iPhone and Android) + Ethernet on real macOS, Windows and Linux machines; 5G tether; HDD vs SSD | Manual checklist, scripted CLI runs | End of each phase, before each release | – |
@@ -39,7 +39,7 @@ PR / push to main
 nightly
  ├─ full L3, full L4, L6 chaos (50 seeds), L7 benchmarks
 release tag
- └─ build + sign (SignPath / ad-hoc) per OS → L5 on release artifacts → publish + updater feed + attestations
+ └─ build + sign (ad-hoc on macOS) per OS → L5 on release artifacts → publish + updater feed + attestations
 ```
 
 Branch protection: all required jobs green, no force-push to `main` (L-79).

@@ -18,7 +18,7 @@ Every step is small enough for **one focused commit, or a short PR of a few comm
 - [ ] 0.10 (written and actionlint-clean; tick when green on GitHub) CI: static job (fmt, clippy, cargo-deny, eslint, tsc) + test matrix (macOS, Windows, Linux) — gate: green on an empty workspace
 - [x] 0.11 Commit-message lint (conventional commits) and a PR template that lists the `L-xx` rules a PR relies on
 - [x] 0.12 Renovate config (grouped weekly updates, lockfile maintenance)
-- [ ] 0.13 Free accounts only (ADR 0009): apply to SignPath Foundation once the repo is public; no hosted services (ADR 0011); domain later (owner)
+- [ ] 0.13 Free accounts only (ADR 0009): no hosted services (ADR 0011); domain later (owner)
 
 ## P1 Risk spikes (throwaway code on `spike/*` branches; results in `docs/04-plan/spikes/`)
 
@@ -123,10 +123,10 @@ Every step is small enough for **one focused commit, or a short PR of a few comm
 
 - [x] 4.1 Release workflow: tag → native per-OS builds → package content check — L-73, L-74
 - [x] 4.2 macOS ad-hoc signing + install script (`install.sh`) + Homebrew tap + illustrated Open Anyway guide — L-72, ADR 0009 (done: ad-hoc signing, tested install script, tap repo + cask generator, illustrated guide on the site's download page with its install-script alternative; site tests cover it)
-- [ ] 4.3 Windows signing of binaries and installer via SignPath (unsigned fallback + SmartScreen guide until approved) — L-72
+- [ ] 4.3 Windows signing: dropped SignPath 2026-12-01 (ADR 0009); unsigned installer + SmartScreen guide until a free route under our own publisher name — L-72
 - [ ] 4.4 Linux AppImage/deb/rpm + checksums; Flatpak manifest (submission can wait until 1.0) (done: AppImage x64, deb/rpm x64 + arm64, SHA256SUMS; Flatpak manifest `packaging/flatpak` (app id `app.fuselane.Fuselane`, GNOME 51) built from the release .deb, filled from SHA256SUMS by `update-manifest.sh`, checked against flatpak-builder-lint's schema and xmllint on macOS; the app knows it's in a Flatpak (`flatpak.rs`: no in-app updates, single-instance name under the app id so no `--own-name`, start at login and keep awake through the Background and Inhibit portals, no browser registration, Sleep/Shut down refused) with unit and UI tests; to do: a test build and run with flatpak-builder on Linux, including the portals)
 - [x] 4.5 Tauri updater: minisign key (backed up offline), our own `latest.json` feed, real semver tests — L-76, L-77, L-78
-- [x] 4.6 Packaged smoke (`--self-test`) on signed artifacts per OS — L-75
+- [x] 4.6 Packaged smoke (`--self-test`) on the release artifacts per OS (Windows unsigned) — L-75
 - [x] 4.7 Updater e2e: install N-1, update to N, data intact (2026-10-08: real beta.1 → beta.2 on macOS; a 31% download resumed in beta.2, byte-exact)
 - [x] 4.8 Landing page (`apps/site`): OS/arch detection, signed downloads, checksums (use the design skills)
 - [x] 4.9 Local diagnostics bundle + privacy policy (no crash-reporting service, ADR 0009)

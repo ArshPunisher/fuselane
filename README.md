@@ -143,7 +143,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 ## Signing and trust
 
 - Every release is built by GitHub Actions from this public repository. Nothing is built or signed on a personal machine.
-- macOS builds are signed with the project's own certificate (not notarized). Windows signing through the [SignPath Foundation](https://signpath.org) is in progress, so SmartScreen may warn until then.
+- macOS builds are signed with the project's own certificate (not notarized). The Windows installer isn't code-signed, so SmartScreen may warn on first run.
 - App updates are signed with the project's update key and checked by the app before they install.
 - Committer, reviewer and release approver: [@ArshPunisher](https://github.com/ArshPunisher).
 

@@ -56,5 +56,5 @@ The winget client has no beta channel: every version under `ArshPunisher.Fuselan
 
 ## Signing and updates
 
-- **The installer isn't code-signed yet.** Windows releases are to be signed through the SignPath Foundation; until then SmartScreen may warn (README, "Code signing policy"). winget-pkgs accepts unsigned installers, but its scans flag new unsigned installers more often, so signing first makes review smoother.
+- **The installer isn't code-signed yet.** SmartScreen may warn. winget-pkgs accepts unsigned installers, but its scans flag new unsigned installers more often.
 - **The app updates itself** from Fuselane's signed feed (a passive NSIS install). winget then sees the newer version under Apps & features, and `UpgradeBehavior: install` installs over the top when winget is asked to upgrade.
