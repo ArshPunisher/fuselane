@@ -15,7 +15,8 @@ thiserror = "2"
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+# Win32_Storage_Packaging_Appx: GetCurrentPackageFullName (src/package.rs).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx"] }
 
 [lints]
 workspace = true

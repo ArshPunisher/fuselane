@@ -8,21 +8,27 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 /// Where the API listens: `<home>/api.sock`, or a per-user named pipe on Windows.
 pub fn endpoint(home: &Path) -> PathBuf {
+    endpoint_for(home, false)
+}
+
+/// [`endpoint`] for the Microsoft Store copy (`store`): on Windows the pipe name
+/// doesn't come from the data folder, so a package (which the installer's copy,
+/// the CLI and the browser extension's helper all can't tell from it) would
+/// otherwise fight them for one pipe name: whichever started second would get no
+/// API (the first pipe instance is exclusive), and the other's CLI and extension
+/// would end up talking to the wrong copy. Elsewhere the home decides, so `store`
+/// changes nothing. The CLI and the native host are never packaged: they use
+/// [`endpoint`], and so never reach a Store copy.
+pub fn endpoint_for(home: &Path, store: bool) -> PathBuf {
     #[cfg(windows)]
     {
         let _ = home;
         let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
-        let safe: String = user
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-            .collect();
-        // Debug builds have their own data folder (core::home), so their own pipe
-        // too: a dev run never answers the installed app's CLI or extension.
-        let dev = if cfg!(debug_assertions) { "-dev" } else { "" };
-        PathBuf::from(format!(r"\\.\pipe\fuselane-api{dev}-{safe}"))
+        PathBuf::from(windows_pipe(&user, cfg!(debug_assertions), store))
     }
     #[cfg(not(windows))]
     {
+        let _ = store;
         let direct = home.join("api.sock");
         // Unix socket paths are limited (104 bytes on macOS, 108 on Linux). A long
         // home folder gets a short private folder instead, one per home.
@@ -43,6 +49,20 @@ pub fn endpoint(home: &Path) -> PathBuf {
             hash & 0xffff_ffff
         ))
     }
+}
+
+/// The per-user named pipe on Windows. Debug builds have their own data folder
+/// (core::home), so their own pipe too: a dev run never answers the installed app's
+/// CLI or extension. The Store copy has its own for the same reason.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn windows_pipe(user: &str, debug: bool, store: bool) -> String {
+    let safe: String = user
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let dev = if debug { "-dev" } else { "" };
+    let store = if store { "-store" } else { "" };
+    format!(r"\\.\pipe\fuselane-api{dev}{store}-{safe}")
 }
 
 /// Room left under the smallest limit (macOS: 104 bytes including the end).
@@ -105,6 +125,39 @@ mod tests {
         }
         fn version(&self) -> String {
             "1.2.3".into()
+        }
+    }
+
+    /// The Store copy must not share the installer's pipe (first instance wins and the
+    /// other has no API), and everyone else's name must not change.
+    #[test]
+    fn the_store_copy_has_its_own_pipe_and_other_names_are_unchanged() {
+        assert_eq!(
+            windows_pipe("bob", false, false),
+            r"\\.\pipe\fuselane-api-bob",
+            "the installer's name, as before"
+        );
+        assert_eq!(
+            windows_pipe("bob", true, false),
+            r"\\.\pipe\fuselane-api-dev-bob",
+            "a debug build's name, as before"
+        );
+        assert_eq!(
+            windows_pipe("bob", false, true),
+            r"\\.\pipe\fuselane-api-store-bob"
+        );
+        let all = [
+            windows_pipe("bob", false, false),
+            windows_pipe("bob", true, false),
+            windows_pipe("bob", false, true),
+            windows_pipe("bob", true, true),
+        ];
+        let distinct: std::collections::HashSet<_> = all.iter().collect();
+        assert_eq!(distinct.len(), 4);
+        // Off Windows the home decides and "store" can't happen.
+        if !cfg!(windows) {
+            let home = Path::new("/Users/me/app.fuselane");
+            assert_eq!(endpoint_for(home, true), endpoint(home));
         }
     }
 

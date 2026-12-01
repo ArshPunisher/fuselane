@@ -6,4 +6,5 @@
 
 pub mod free;
 pub mod names;
+pub mod package;
 pub mod staging;

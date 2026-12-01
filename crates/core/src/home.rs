@@ -41,7 +41,14 @@ impl OpenError {
 /// The app-data folder's name for a build. Debug builds (`tauri dev`, `cargo run`,
 /// test binaries) get their own, so a work-in-progress schema can never migrate
 /// the list a person's installed Fuselane uses.
-fn folder_name(debug: bool) -> &'static str {
+///
+/// The Microsoft Store copy (`packaged`, an MSIX package) gets a folder the
+/// installer never creates. A package opens an existing `%APPDATA%\Fuselane`
+/// from the installer's copy and edits its files in place, but keeps the files
+/// it creates (the lock, `jobs.db-wal`, `-shm`) in its own private folder: two
+/// copies on one `jobs.db` would each hold their own lock and write-ahead log,
+/// and neither could see the other. Packages exist on Windows only.
+fn folder_name(debug: bool, packaged: bool) -> &'static str {
     if cfg!(target_os = "macos") {
         if debug {
             "app.fuselane.dev"
@@ -49,7 +56,7 @@ fn folder_name(debug: bool) -> &'static str {
             "app.fuselane"
         }
     } else if cfg!(windows) {
-        if debug { "Fuselane Dev" } else { "Fuselane" }
+        windows_folder(debug, packaged)
     } else if debug {
         "fuselane-dev"
     } else {
@@ -57,14 +64,40 @@ fn folder_name(debug: bool) -> &'static str {
     }
 }
 
+/// The Windows folder names, on their own so every row is tested on any OS.
+fn windows_folder(debug: bool, packaged: bool) -> &'static str {
+    match (debug, packaged) {
+        (false, false) => "Fuselane",
+        (true, false) => "Fuselane Dev",
+        (false, true) => "Fuselane Store",
+        (true, true) => "Fuselane Store Dev",
+    }
+}
+
 /// `FUSELANE_HOME` if set, else the OS app-data folder (a separate one for
-/// debug builds, see `folder_name`).
+/// debug builds and for the Microsoft Store package, see `folder_name`).
 pub fn home() -> Result<PathBuf, String> {
-    if let Some(h) = std::env::var_os("FUSELANE_HOME") {
+    home_from(
+        std::env::var_os("FUSELANE_HOME"),
+        dirs::data_dir(),
+        cfg!(debug_assertions),
+        fuselane_storage::package::active(),
+    )
+}
+
+/// The decision of [`home`] with its inputs given, so tests can try every case:
+/// `FUSELANE_HOME` always wins, even in a package.
+fn home_from(
+    env_home: Option<std::ffi::OsString>,
+    data_dir: Option<PathBuf>,
+    debug: bool,
+    packaged: bool,
+) -> Result<PathBuf, String> {
+    if let Some(h) = env_home {
         return Ok(PathBuf::from(h));
     }
-    let base = dirs::data_dir().ok_or("couldn't find the app-data folder")?;
-    Ok(base.join(folder_name(cfg!(debug_assertions))))
+    let base = data_dir.ok_or("couldn't find the app-data folder")?;
+    Ok(base.join(folder_name(debug, packaged)))
 }
 
 /// Opens the shared list, creating its folder. A damaged list is moved aside and a
@@ -84,8 +117,8 @@ mod tests {
 
     #[test]
     fn debug_builds_never_share_the_release_folder() {
-        let release = folder_name(false);
-        let debug = folder_name(true);
+        let release = folder_name(false, false);
+        let debug = folder_name(true, false);
         assert_ne!(release, debug);
         if cfg!(target_os = "macos") {
             assert_eq!((release, debug), ("app.fuselane", "app.fuselane.dev"));
@@ -94,6 +127,59 @@ mod tests {
         } else {
             assert_eq!((release, debug), ("fuselane", "fuselane-dev"));
         }
+    }
+
+    /// The Store copy must never open the installer's `%APPDATA%\Fuselane`: a package
+    /// edits its existing files in place but keeps its lock and write-ahead log in a
+    /// private folder, so two copies on one `jobs.db` would damage the list.
+    #[test]
+    fn the_store_copy_never_shares_a_folder_with_the_installers_copy() {
+        let names = [
+            windows_folder(false, false),
+            windows_folder(true, false),
+            windows_folder(false, true),
+            windows_folder(true, true),
+        ];
+        assert_eq!(
+            names,
+            [
+                "Fuselane",
+                "Fuselane Dev",
+                "Fuselane Store",
+                "Fuselane Store Dev"
+            ]
+        );
+        // All four are different, so a debug Store build can't share one either.
+        let distinct: std::collections::HashSet<_> = names.iter().collect();
+        assert_eq!(distinct.len(), 4);
+        // Where packages exist, `folder_name` uses them; elsewhere "packaged" can't happen.
+        if cfg!(windows) {
+            assert_ne!(folder_name(false, true), folder_name(false, false));
+            assert_ne!(folder_name(true, true), folder_name(true, false));
+        } else {
+            assert_eq!(folder_name(false, true), folder_name(false, false));
+        }
+    }
+
+    #[test]
+    fn fuselane_home_wins_everywhere_and_the_package_only_changes_the_default() {
+        let base = || Some(PathBuf::from("/data"));
+        let set = || Some(std::ffi::OsString::from("/custom"));
+        for packaged in [false, true] {
+            assert_eq!(
+                home_from(set(), base(), false, packaged),
+                Ok(PathBuf::from("/custom"))
+            );
+        }
+        assert_eq!(
+            home_from(None, base(), false, false),
+            Ok(PathBuf::from("/data").join(folder_name(false, false)))
+        );
+        assert_eq!(
+            home_from(None, base(), false, true),
+            Ok(PathBuf::from("/data").join(folder_name(false, true)))
+        );
+        assert!(home_from(None, None, false, true).is_err());
     }
 
     #[test]
