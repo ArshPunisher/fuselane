@@ -155,3 +155,115 @@ for (const [width, height] of [
     })
   })
 }
+
+// The Store copy has no browser extension, so no Extension page: its sidebar item is
+// hidden in every layout (the expanded sidebar, the rail, the bottom tabs), and a page
+// that is asked for anyway shows Downloads. Settings keeps the notice.
+for (const [layout, width, height] of [
+  ['expanded sidebar', 1440, 900],
+  ['icon rail', 800, 800],
+  ['bottom tabs', 375, 812],
+] as const) {
+  test.describe(`${layout} at ${width} px`, () => {
+    test.use({ viewport: { width, height } })
+
+    test('the Store copy has no Extension item, and the others are reachable by keyboard', async ({
+      page,
+    }) => {
+      await page.goto('/?empty=1&store=1')
+      const nav = page.getByRole('navigation', { name: 'Main' })
+      await expect(nav.getByRole('button')).toHaveText([
+        'Downloads',
+        'Send',
+        'Speedtest',
+        'Networks',
+        'Settings',
+      ])
+      await expect(nav.getByRole('button', { name: 'Extension' })).toHaveCount(0)
+      // Each item works from the keyboard (focus it, press Enter). WebKit's Tab skips
+      // buttons unless the system asks for it, so the focus is given directly.
+      for (const name of ['Send', 'Speedtest', 'Networks', 'Downloads', 'Settings']) {
+        const item = nav.getByRole('button', { name })
+        await item.focus()
+        await expect(item).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(item).toHaveAttribute('aria-current', 'page')
+      }
+      // Keyboard shortcuts for the pages never lead to the Extension page.
+      for (const key of ['1', '2', '3', '4', '5']) {
+        await page.keyboard.press(`ControlOrMeta+${key}`)
+        await expect(page.getByRole('heading', { name: 'Browser extension' })).toHaveCount(0)
+      }
+      await nav.getByRole('button', { name: 'Settings' }).click()
+      await expect(page.getByTestId('extension-store')).toBeVisible()
+      await noSideways(page)
+    })
+
+    test('asked for anyway, the Extension page lands on Downloads and is never blank', async ({
+      page,
+    }) => {
+      await page.goto('/?empty=1&store=1')
+      const nav = page.getByRole('navigation', { name: 'Main' })
+      await expect(page.getByText('Nothing downloading yet')).toBeVisible()
+      await nav.getByRole('button', { name: 'Settings' }).click()
+      await expect(page.getByTestId('updates-store')).toBeVisible()
+      await page.evaluate(() =>
+        (window as unknown as { __demoView: (v: string) => Promise<void> }).__demoView('browsers'),
+      )
+      await expect(page.getByText('Nothing downloading yet')).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Browser extension' })).toHaveCount(0)
+      await expect(nav.getByRole('button', { name: 'Downloads' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+    })
+
+    test('the normal build still has the Extension item and its page', async ({ page }) => {
+      await page.goto('/?empty=1')
+      const nav = page.getByRole('navigation', { name: 'Main' })
+      await expect(nav.getByRole('button')).toHaveText([
+        'Downloads',
+        'Send',
+        'Speedtest',
+        'Networks',
+        'Extension',
+        'Settings',
+      ])
+      await nav.getByRole('button', { name: 'Extension' }).click()
+      await expect(page.getByRole('heading', { name: 'Browser extension' })).toBeVisible()
+      await noSideways(page)
+    })
+  })
+}
+
+test('Extension picked before the app says it is the Store copy ends on Downloads, and its keys work', async ({
+  page,
+}) => {
+  // infoDelay: the item is still there for a moment (the app hasn't said what it is).
+  await page.goto('/?store=1&infoDelay=1500')
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await nav.getByRole('button', { name: 'Extension' }).click()
+  await expect(page.getByRole('heading', { name: 'Browser extension' })).toBeVisible()
+  // Then appInfo arrives: no Extension item, Downloads is the current page.
+  await expect(nav.getByRole('button', { name: 'Extension' })).toHaveCount(0)
+  await expect(nav.getByRole('button', { name: 'Downloads' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(page.getByRole('heading', { name: 'Browser extension' })).toHaveCount(0)
+  // The download keys act (they ignore any page but Downloads).
+  await page.getByText('ubuntu-26.04-desktop-amd64.iso').first().click()
+  const detail = page.locator('article.detail')
+  await expect(detail).toBeVisible()
+  const title = (await detail.getByRole('heading', { level: 1 }).textContent()) ?? ''
+  await page.locator('main').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(detail.getByRole('heading', { level: 1 })).not.toHaveText(title)
+})
+
+test('a Flatpak keeps its Extension item and the page that explains it', async ({ page }) => {
+  await page.goto('/?empty=1&flatpak=1')
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await nav.getByRole('button', { name: 'Extension' }).click()
+  await expect(page.getByTestId('extension-flatpak')).toBeVisible()
+})

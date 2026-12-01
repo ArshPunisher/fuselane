@@ -8,6 +8,7 @@
 // throttle=1 (the phone is benched as throttled), throttle=back (and came back),
 // proxytrouble=1 (Wi-Fi's proxy turns down the login).
 import type { Backend } from './backend'
+import type { View } from './store'
 import { createDemoTorrents } from './demoTorrents'
 import { createDemoSends } from './demoSends'
 import { createDemoNearby, DEMO_QR } from './demoNearby'
@@ -769,13 +770,18 @@ export function createDemoBackend(params: URLSearchParams): Backend {
   }
   const backend: Backend = {
     demo: true,
-    appInfo: async () => ({
-      version: '0.0.0',
-      defaultDir: '~/Downloads',
-      updatedFrom: params.get('updated'),
-      flatpak,
-      store: msStore,
-    }),
+    appInfo: async () => {
+      // ?infoDelay=ms: the app is slow to say what it is (tests pick a page before it does).
+      const delay = Number(params.get('infoDelay') ?? 0)
+      if (delay > 0) await new Promise((r) => setTimeout(r, delay))
+      return {
+        version: '0.0.0',
+        defaultDir: '~/Downloads',
+        updatedFrom: params.get('updated'),
+        flatpak,
+        store: msStore,
+      }
+    },
     openReleaseNotes: async () => {},
     openMaker: async () => void opened.push('maker'),
     listJobs: async () => jobs.map(view),
@@ -1948,6 +1954,9 @@ export function createDemoBackend(params: URLSearchParams): Backend {
         onEvent({ type: 'open', target })
       // And for backend events the demo engine never produces by itself.
       ;(window as unknown as { __demoEvent?: (e: UiEvent) => void }).__demoEvent = onEvent
+      // And for anything else that asks the window to show a page (demo only).
+      ;(window as unknown as { __demoView?: (v: View) => Promise<void> }).__demoView = async (v) =>
+        (await import('./store')).useApp.getState().setView(v)
       emitJobs()
       torrents.send()
       sends.send()

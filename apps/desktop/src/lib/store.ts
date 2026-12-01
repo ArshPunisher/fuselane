@@ -34,6 +34,15 @@ export interface History {
 const HISTORY = 300
 
 export type View = 'transfers' | 'send' | 'speedtest' | 'networks' | 'browsers' | 'settings'
+
+/**
+ * The page that can really be shown. The Microsoft Store copy has no Extension page (its
+ * sidebar item is hidden): anything that still asks for it lands on Downloads. Every
+ * other build shows what was asked for, and so does an app that hasn't said yet.
+ */
+export function shownView(asked: View, info: AppInfo | null): View {
+  return asked === 'browsers' && info?.store ? 'transfers' : asked
+}
 export type Theme = 'system' | 'light' | 'dark'
 
 interface State {
@@ -292,11 +301,14 @@ export const useApp = create<State>((set, get) => ({
   },
   select: (id) => set({ selected: id, selectedTorrent: null }),
   selectTorrent: (id) => set({ selectedTorrent: id, selected: null }),
-  setView: (view) =>
-    set((s) => ({
-      view,
-      sendNavOpen: view === 'send' && s.view === 'send' ? s.sendNavOpen : false,
-    })),
+  setView: (asked) =>
+    set((s) => {
+      const view = shownView(asked, s.info)
+      return {
+        view,
+        sendNavOpen: view === 'send' && s.view === 'send' ? s.sendNavOpen : false,
+      }
+    }),
   openReceive: (link) =>
     set({
       view: 'send',
@@ -483,7 +495,9 @@ async function startOnce(): Promise<void> {
     ])
     const netPrefs = await backend.networkPrefs().catch(() => [])
     setNetPrefs(netPrefs)
-    set({ info, networks, limits, netPrefs })
+    // A page picked before the app said what it is (info was still null) is checked
+    // now: the Store copy has no Extension page, so that choice becomes Downloads.
+    set((s) => ({ info, networks, limits, netPrefs, view: shownView(s.view, info) }))
     backend
       .automation()
       .then((automation) => set({ automation }))

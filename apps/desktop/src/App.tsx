@@ -57,9 +57,11 @@ function Nav({ kind }: { kind: 'sidebar' | 'rail' | 'tabs' }) {
   const view = useApp((s) => s.view)
   const setView = useApp((s) => s.setView)
   const active = useApp((s) => s.jobs.filter((j) => j.status === 'running').length)
+  // The Microsoft Store copy has no browser extension (store.rs): no Extension page either.
+  const store = useApp((s) => s.info?.store ?? false)
   return (
     <nav className={`nav nav-${kind}`} aria-label={t('Main')}>
-      {NAV.map(({ id, label: en, Icon }) => {
+      {NAV.filter(({ id }) => !(store && id === 'browsers')).map(({ id, label: en, Icon }) => {
         const label = t(en)
         return (
           <button
@@ -181,6 +183,7 @@ function Transfers({ layout }: { layout: Layout }) {
 export function App() {
   const start = useApp((s) => s.start)
   const view = useApp((s) => s.view)
+  const store = useApp((s) => s.info?.store ?? false)
   const setAdding = useApp((s) => s.setAdding)
   const layout = useLayout()
   const navOpen = useApp((s) => (s.view === 'send' ? s.sendNavOpen : s.navOpen))
@@ -330,7 +333,7 @@ export function App() {
     <div className="page" aria-busy="true" aria-label={t('Starting Fuselane')} />
   ) : view === 'networks' ? (
     <NetworksView />
-  ) : view === 'browsers' ? (
+  ) : view === 'browsers' && !store ? (
     <BrowsersView />
   ) : view === 'settings' ? (
     <SettingsView />
