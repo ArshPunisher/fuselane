@@ -143,6 +143,9 @@ try {
     if (-not $installedManifest.Contains($want)) { Fail "the installed manifest has no $want" }
   }
 
+  # Whether the installer's web view folder was already on this PC before the start.
+  $installerProfileBefore = Test-Path (Join-Path $env:LOCALAPPDATA 'app.fuselane')
+
   # Started as the Start menu does, so it runs with the package's identity.
   Start-Process explorer.exe -ArgumentList "shell:AppsFolder\$($installed.PackageFamilyName)!Fuselane"
   $proc = $null
@@ -193,11 +196,37 @@ try {
   foreach ($other in @((Join-Path $private 'Roaming\Fuselane'), (Join-Path $private 'Local\Fuselane'))) {
     if (Test-Path $other) { Fail "the Store copy used the installer's data folder name: $other" }
   }
-  # Its web view profile folder (store.rs, Apart.webview_dir) is its own too. Informational:
-  # where Windows puts it is only known by looking.
-  $webview = Join-Path $private 'Local\main\store-webview'
-  if (Test-Path $webview) { Write-Host "Web view profile: $webview" }
-  else { Write-Host "::notice::No web view profile at $webview (look in $private\Local by hand)." }
+  # Its web view profile is its own too: Tauri puts it in %LOCALAPPDATA%\<identifier>, and the
+  # Store copy's identifier is app.fuselane.store (the installer's is app.fuselane). Windows may
+  # keep that folder in the package's private area or in the real %LOCALAPPDATA%: look in both,
+  # for up to 30 s, and say which. Fail if it is in neither, or if the installer's folder
+  # appeared (when it did not exist before the start; otherwise it proves nothing).
+  $realLocal = $env:LOCALAPPDATA
+  $profileFolders = @(
+    (Join-Path $private 'Local\app.fuselane.store'),
+    (Join-Path $realLocal 'app.fuselane.store')
+  )
+  $found = $null
+  $until = (Get-Date).AddSeconds(30)
+  while (-not $found -and (Get-Date) -lt $until) {
+    $found = $profileFolders | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $found) { Start-Sleep -Seconds 1 }
+  }
+  if (-not $found) { Fail "no web view profile folder app.fuselane.store in the package's private area or in $realLocal" }
+  Write-Host "Web view profile: $found"
+  if ($found -eq $profileFolders[1]) {
+    Write-Host '::notice::The web view profile is in the real LOCALAPPDATA: uninstalling may leave it behind.'
+  }
+  $installerReal = Join-Path $realLocal 'app.fuselane'
+  if (Test-Path (Join-Path $private 'Local\app.fuselane')) {
+    Fail "the Store copy used the installer's identifier folder in its private area: $(Join-Path $private 'Local\app.fuselane')"
+  }
+  if ((Test-Path $installerReal) -and -not $installerProfileBefore) {
+    Fail "the Store copy created the installer's identifier folder: $installerReal"
+  }
+  if ((Test-Path $installerReal) -and $installerProfileBefore) {
+    Write-Host '::notice::An installer copy''s app.fuselane folder was already there before the start, so its absence is not checked.'
+  }
 
   # The firewall rule for Nearby, if Windows exposes it (informational: how Windows lists
   # package rules differs between builds, so a miss here is a note, not a failure).

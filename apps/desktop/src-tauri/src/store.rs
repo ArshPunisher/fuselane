@@ -11,8 +11,8 @@
 //! - the browser extension's helper isn't registered;
 //! - start at login (the autostart plugin writes a Run key) is refused;
 //! - it shares nothing with an installer copy on the same PC: its own data folder
-//!   (`fuselane_core::home`), identifier and web view profile ([`apart`]), keychain
-//!   service name and local API pipe.
+//!   (`fuselane_core::home`), Tauri identifier ([`identifier`], which also gives it
+//!   its own web view profile), keychain service name and local API pipe.
 //!
 //! Everything here is off outside a package, and always off on macOS and Linux,
 //! so the installer, Homebrew, the AppImage and the Flatpak behave exactly as
@@ -84,29 +84,16 @@ pub fn runs_helpers(packaged: bool) -> bool {
     !packaged
 }
 
-/// What a package and the installer's copy would otherwise share on one PC, if both
-/// are installed: the Tauri identifier names the single-instance mutex and window
-/// (so launching one would hand over to the other), the window-state folder and
-/// the notification id; the web view's profile folder is `%LOCALAPPDATA%\<exe name>`
-/// for both (`fuselane-desktop.exe`), a package reads an existing one from the real
-/// `%LOCALAPPDATA%` and edits it in place. The Store copy gets its own of each
-/// (`main`'s `apart_from_installer`). Data folder: `fuselane_core::home`; keychain
-/// entries: `service/secrets.rs`; the local API pipe: `fuselane_api::client`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Apart {
-    /// Replaces the Tauri identifier (`app.fuselane`).
-    pub identifier: &'static str,
-    /// The web view's profile folder, relative: Tauri puts it under
-    /// `%LOCALAPPDATA%\<window label>\`, which the installer's copy never uses.
-    pub webview_dir: &'static str,
-}
-
-/// The Store copy's own identity, or None everywhere else (nothing is renamed).
-pub fn apart(packaged: bool) -> Option<Apart> {
-    packaged.then_some(Apart {
-        identifier: "app.fuselane.store",
-        webview_dir: "store-webview",
-    })
+/// The Tauri identifier of the Store copy, or None everywhere else (nothing is
+/// renamed). The identifier names the single-instance mutex and window (so
+/// launching one copy would hand over to the other), the window-state folder, the
+/// notification id and, on Windows, the web view's profile folder: Tauri defaults
+/// that to `%LOCALAPPDATA%\<identifier>` (`tauri` `manager/webview.rs`), so the
+/// Store copy's is separate with no further setting. The rest of what the two
+/// copies could share: data folder `fuselane_core::home`; keychain entries
+/// `service/secrets.rs`; the local API pipe `fuselane_api::client`.
+pub fn identifier(packaged: bool) -> Option<&'static str> {
+    packaged.then_some("app.fuselane.store")
 }
 
 /// The line the Store copy writes to its log at start, built from the same
@@ -169,17 +156,19 @@ mod tests {
 
     #[test]
     fn only_the_store_copy_is_renamed_apart_from_the_installer() {
-        assert_eq!(apart(false), None);
-        let a = apart(true).expect("renamed");
+        assert_eq!(identifier(false), None);
+        let id = identifier(true).expect("renamed");
         // Never the identifier of the installer's copy (tauri.conf.json).
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
         assert_eq!(conf["identifier"], "app.fuselane");
-        assert_ne!(conf["identifier"], a.identifier);
-        assert!(a.identifier.starts_with("app.fuselane."));
-        // A relative, safe folder name: Tauri refuses anything else.
-        assert!(!a.webview_dir.is_empty());
-        assert!(!a.webview_dir.contains(['/', '\\', ':', '.']));
+        assert_ne!(conf["identifier"], id);
+        assert!(id.starts_with("app.fuselane."));
+        // Tauri accepts only letters, digits, hyphens and periods in an identifier.
+        assert!(
+            id.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+        );
     }
 
     #[test]

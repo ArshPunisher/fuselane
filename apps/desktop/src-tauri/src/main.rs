@@ -2051,17 +2051,13 @@ fn register_browser_host() {
 }
 
 /// The Microsoft Store copy keeps its own identity when the installer's copy is on
-/// the same PC too (store.rs, `Apart`): another Tauri identifier (so its
-/// single-instance mutex, window-state folder and notification id are its own) and
-/// another web view profile folder. Every other build is left exactly as it is.
+/// the same PC too (store.rs, `identifier`): another Tauri identifier, so its
+/// single-instance mutex, window-state folder, notification id and web view profile
+/// (`%LOCALAPPDATA%\<identifier>`, Tauri's default on Windows) are its own. Every
+/// other build is left exactly as it is.
 fn apart_from_installer(context: &mut tauri::Context<tauri::Wry>) {
-    let Some(apart) = store::apart(store::active()) else {
-        return;
-    };
-    let config = context.config_mut();
-    config.identifier = apart.identifier.to_string();
-    for window in &mut config.app.windows {
-        window.data_directory = Some(std::path::PathBuf::from(apart.webview_dir));
+    if let Some(identifier) = store::identifier(store::active()) {
+        context.config_mut().identifier = identifier.to_string();
     }
 }
 
