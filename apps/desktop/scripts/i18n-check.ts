@@ -53,6 +53,7 @@ const KEEP = [
   'TetherKit',
   'Apple silicon',
   'macOS',
+  'Microsoft Store',
   'iPhone',
   'Android',
   'Pixel',

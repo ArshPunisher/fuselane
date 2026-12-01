@@ -87,6 +87,10 @@ impl Handler for ApiBridge {
     }
 
     fn page_peek(&self, url: String) {
+        // The Microsoft Store copy has no page videos: nothing to look ahead at.
+        if self.svc.videos_refused().is_some() {
+            return;
+        }
         // The answer is kept a few minutes, so "Get the video" finds it ready.
         let svc = self.svc.clone();
         crate::rt::spawn(async move {
@@ -98,7 +102,8 @@ impl Handler for ApiBridge {
         // A page the app knows to be a video page goes straight to the qualities
         // (Back returns to New download with the link filled); any other page is
         // a plain link draft, offering its files and video as for a pasted link.
-        if is_video_page(&url) {
+        // (The Microsoft Store copy has no page videos: a plain link draft.)
+        if is_video_page(&url) && self.svc.videos_refused().is_none() {
             self.svc.open_request(format!("{VIDEO_DRAFT}{url}"));
         } else {
             self.svc.open_request(url);
@@ -108,6 +113,10 @@ impl Handler for ApiBridge {
     }
 
     fn page_video(&self, url: String) -> bool {
+        // Declined in the Microsoft Store copy (the extension hears "unsupported").
+        if self.svc.videos_refused().is_some() {
+            return false;
+        }
         self.svc.open_request(format!("{VIDEO_DRAFT}{url}"));
         self.svc.bring_to_front();
         true
@@ -459,6 +468,39 @@ mod tests {
             })
             .collect();
         assert_eq!(opened, [format!("{VIDEO_DRAFT}{page}")]);
+    }
+
+    /// The Microsoft Store copy (store.rs) has no videos from pages: the
+    /// extension's "Get the video" is declined and a video page opens as a plain link.
+    #[test]
+    fn in_the_store_copy_the_extension_cannot_reach_page_videos() {
+        let (b, events, _dir) = bridge();
+        let tools = tempfile::tempdir().unwrap();
+        b.svc.set_helpers(
+            crate::helpers::Helpers::new(
+                tools.path().to_path_buf(),
+                Arc::new(|_| Box::pin(async { Err("no".to_string()) })),
+            )
+            .with_packaged(true),
+        );
+        let page = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+        assert!(
+            !b.page_video(page.into()),
+            "declined, so the extension hears unsupported"
+        );
+        b.page_peek(page.into());
+        assert!(b.page_open(page.into()));
+        let opened: Vec<String> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                UiEvent::Open { target } => Some(target.clone()),
+                _ => None,
+            })
+            .collect();
+        // Only the plain link: no video draft was ever opened.
+        assert_eq!(opened, [page]);
     }
 
     #[test]

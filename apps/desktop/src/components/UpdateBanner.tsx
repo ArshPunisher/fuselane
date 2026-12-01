@@ -22,20 +22,23 @@ export function UpdateBanner() {
   const cancel = useApp((s) => s.cancelUpdate)
   const progress = useApp((s) => s.updateProgress)
   const error = useApp((s) => s.updateError)
-  // Unknown until the app says; a Flatpak never checks (Flathub updates it).
+  // Unknown until the app says; a Flatpak never checks (Flathub updates it), nor does
+  // the Microsoft Store copy (the Store does).
   const flatpak = useApp((s) => s.info?.flatpak ?? null)
+  const store = useApp((s) => s.info?.store ?? null)
+  const selfUpdates = flatpak === false && store === false
 
   useEffect(() => {
-    if (!backend || flatpak !== false) return
+    if (!backend || !selfUpdates) return
     const first = setTimeout(() => void check(true), backend.demo ? 300 : 8000)
     const again = setInterval(() => void check(true), 6 * 60 * 60 * 1000)
     return () => {
       clearTimeout(first)
       clearInterval(again)
     }
-  }, [backend, check, flatpak])
+  }, [backend, check, selfUpdates])
 
-  if (flatpak !== false || !update || (dismissed && !progress)) return null
+  if (!selfUpdates || !update || (dismissed && !progress)) return null
   const version = <span className="num">{update.version}</span>
 
   if (progress?.phase === 'installing')

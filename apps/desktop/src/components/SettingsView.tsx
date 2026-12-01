@@ -489,8 +489,18 @@ function UpdateSetting() {
   const check = useApp((s) => s.checkUpdate)
   const update = useApp((s) => s.update)
   const flatpak = useApp((s) => s.info?.flatpak ?? false)
+  const store = useApp((s) => s.info?.store ?? false)
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
+  if (store)
+    return (
+      <div className="setting" data-testid="updates-store">
+        <div>
+          <p className="setting-name">{t('Updates')}</p>
+          <p className="muted">{t('Updates come through the Microsoft Store.')}</p>
+        </div>
+      </div>
+    )
   if (flatpak)
     return (
       <div className="setting" data-testid="updates-flatpak">
@@ -764,6 +774,18 @@ export function SettingsView() {
               </div>
             </div>
           )}
+          {info?.store && (
+            <div className="setting" data-testid="extension-store">
+              <div>
+                <p className="setting-name">{t('Browser extension')}</p>
+                <p className="muted">
+                  {t(
+                    "The browser extension can't talk to the Microsoft Store version yet; use the installer from fuselane.app for it.",
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
           <RemoteSetting />
         </Group>
         <Group id="about" title={t('About')}>
@@ -784,7 +806,8 @@ export function SettingsView() {
             </button>
           </div>
           <ShortcutsSetting />
-          <HelpersLicences />
+          {/* The Microsoft Store copy fetches none of these programs. */}
+          {!info?.store && <HelpersLicences />}
           <DiagnosticsSetting />
           <div className="setting" data-testid="made-by">
             <div>

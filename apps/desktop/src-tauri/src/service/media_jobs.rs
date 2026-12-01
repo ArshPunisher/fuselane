@@ -112,6 +112,8 @@ fn setup_error(e: &HelperError) -> UiError {
             "Fuselane couldn't save yt-dlp in its folder.",
             Some("Make some free space on this computer, then press Try again."),
         ),
+        // The Microsoft Store copy: one plain message (store.rs).
+        HelperError::NotAllowed => crate::store::videos_message(),
         HelperError::WontRun(_) => UiError {
             code: "tools-blocked",
             message: "yt-dlp was downloaded but won't run on this computer. Security software may be blocking it.".into(),
@@ -153,6 +155,12 @@ impl Service {
             yt_dlp: show(h.locate(Tool::YtDlp)),
             ffmpeg: show(h.locate(Tool::Ffmpeg)),
         }
+    }
+
+    /// The one error every page-video entry point gives in the Microsoft Store
+    /// copy (store.rs); None everywhere else.
+    pub(crate) fn videos_refused(&self) -> Option<UiError> {
+        crate::store::videos_error(self.helpers().packaged())
     }
 
     /// The helpers in use (Fuselane's own, or ones the person installed).
@@ -206,6 +214,9 @@ impl Service {
 
     /// What a page offers (titles and qualities); nothing is downloaded.
     pub async fn media_info(&self, url: &str) -> Result<MediaInfo, UiError> {
+        if let Some(e) = self.videos_refused() {
+            return Err(e);
+        }
         let url = url.trim();
         fuselane_core::runner::parse_link(url).map_err(|m| {
             UiError::new("bad-link", m, Some("Links start with http:// or https://."))
@@ -290,6 +301,9 @@ impl Service {
         option: &str,
         dir: Option<&str>,
     ) -> Result<Vec<i64>, UiError> {
+        if let Some(e) = self.videos_refused() {
+            return Err(e);
+        }
         let (title, plan) = lock(&self.media_probes)
             .get(url.trim())
             .filter(|(at, _, _)| at.elapsed() < FRESH)

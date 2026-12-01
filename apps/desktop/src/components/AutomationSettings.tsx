@@ -500,6 +500,8 @@ export function WindowSettings() {
   const backend = useApp((s) => s.backend)
   const [prefs, setPrefs] = useState<WindowPrefs | null>(null)
   const [status, setStatus] = useState('')
+  // The Microsoft Store copy can't start at login yet (store.rs): say so, no dead switch.
+  const store = useApp((s) => s.info?.store ?? false)
   useEffect(() => {
     void backend
       ?.windowPrefs()
@@ -509,35 +511,44 @@ export function WindowSettings() {
   if (!prefs || !backend) return null
   return (
     <>
-      <div className="setting">
-        <div>
-          <p className="setting-name">{t('Start at login')}</p>
-          <p className="muted">
-            {t('Opens quietly in the tray when you sign in, so scheduled downloads run.')}
-          </p>
-          <p className="muted" role="status">
-            {status}
-          </p>
+      {store ? (
+        <div className="setting" data-testid="login-store">
+          <div>
+            <p className="setting-name">{t('Start at login')}</p>
+            <p className="muted">{t("The Microsoft Store version can't start at login yet.")}</p>
+          </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          className="switch"
-          aria-label={t('Start at login')}
-          aria-checked={prefs.startAtLogin}
-          onClick={async () => {
-            setStatus('')
-            try {
-              const on = await backend.setStartAtLogin(!prefs.startAtLogin)
-              setPrefs({ ...prefs, startAtLogin: on })
-            } catch (e) {
-              setStatus(
-                tb((e as { message?: string }).message) ?? t("Couldn't change it. Try again."),
-              )
-            }
-          }}
-        />
-      </div>
+      ) : (
+        <div className="setting">
+          <div>
+            <p className="setting-name">{t('Start at login')}</p>
+            <p className="muted">
+              {t('Opens quietly in the tray when you sign in, so scheduled downloads run.')}
+            </p>
+            <p className="muted" role="status">
+              {status}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="switch"
+            aria-label={t('Start at login')}
+            aria-checked={prefs.startAtLogin}
+            onClick={async () => {
+              setStatus('')
+              try {
+                const on = await backend.setStartAtLogin(!prefs.startAtLogin)
+                setPrefs({ ...prefs, startAtLogin: on })
+              } catch (e) {
+                setStatus(
+                  tb((e as { message?: string }).message) ?? t("Couldn't change it. Try again."),
+                )
+              }
+            }}
+          />
+        </div>
+      )}
       <ToggleSetting
         name={t('Keep running when the window closes')}
         help={t(

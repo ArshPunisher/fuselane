@@ -3820,6 +3820,76 @@ mod tests {
         assert!(e.hint.unwrap().contains("Try again"));
     }
 
+    /// The Microsoft Store copy (store.rs): every way into videos from pages
+    /// gives the one plain error, before anything is looked up, fetched or run,
+    /// and nothing it was given earlier (a cached answer, a saved choice) works.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn in_the_store_copy_videos_from_pages_are_refused_before_anything_runs() {
+        let h = harness(3);
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asked.clone();
+        let fetch: crate::helpers::Fetch = Arc::new(move |_| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async { Err("must not be asked".to_string()) })
+        });
+        let tools = tempfile::tempdir().unwrap();
+        // A program "installed by the person" must not be picked up either.
+        let theirs = tools.path().join("yt-dlp");
+        std::fs::write(&theirs, b"#!/bin/sh\nexit 0\n").unwrap();
+        h.svc.set_helpers(
+            crate::helpers::Helpers::new(tools.path().to_path_buf(), fetch)
+                .with_table(
+                    Arc::new(|t| crate::helpers::source_for(t, "windows", "x86_64")),
+                    Arc::new(move |_| Some(theirs.clone())),
+                )
+                .with_packaged(true),
+        );
+        let url = "https://www.youtube.com/watch?v=store";
+        // An answer cached earlier, and a choice saved earlier.
+        let info = crate::media::MediaInfo {
+            title: "Cached".into(),
+            site: "Youtube".into(),
+            duration: None,
+            options: vec![],
+            hd_needs_ffmpeg: false,
+        };
+        lock(&h.svc.media_seen).insert(url.into(), (Instant::now(), info));
+        lock(&h.svc.media_probes).insert(
+            url.into(),
+            (
+                Instant::now(),
+                "Saved".into(),
+                HashMap::from([(
+                    "v90".to_string(),
+                    crate::media::Plan {
+                        video: crate::media::Stream {
+                            url: "http://127.0.0.1:1/v.mp4".into(),
+                            ext: "mp4".into(),
+                            headers: vec![],
+                            size: None,
+                        },
+                        audio: None,
+                        out_ext: "mp4".into(),
+                        label: "90p".into(),
+                        mp3: false,
+                    },
+                )]),
+            ),
+        );
+        let e = h.svc.media_info(url).await.unwrap_err();
+        assert_eq!(e.code, "videos-store");
+        assert!(e.message.contains("doesn't include videos from pages"));
+        assert!(e.hint.as_deref().unwrap().contains("fuselane.app"));
+        assert_eq!(
+            h.svc.media_add(url, "v90", None).unwrap_err().code,
+            "videos-store"
+        );
+        assert!(h.svc.jobs().unwrap().is_empty(), "nothing was added");
+        let t = h.svc.media_tools();
+        assert_eq!((t.yt_dlp, t.ffmpeg), (None, None));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
     /// The reported bug (2026-10-14): with no yt-dlp installed, "Get the video"
     /// said to install it with winget. Now it's fetched and used at once.
     #[cfg(unix)]

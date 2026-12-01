@@ -130,6 +130,13 @@ export const hi: Readonly<Record<string, string>> = {
   "You're up to date.": 'आपके पास सबसे नया वर्ज़न है।',
   'Updates come through your software centre (Flatpak).':
     'अपडेट आपके सॉफ़्टवेयर सेंटर (Flatpak) से आते हैं।',
+  'Updates come through the Microsoft Store.': 'अपडेट Microsoft Store से आते हैं।',
+  "The Microsoft Store version can't start at login yet.":
+    'Microsoft Store वर्ज़न अभी लॉगिन पर शुरू नहीं हो सकता।',
+  "The Microsoft Store version doesn't include videos from pages.":
+    'Microsoft Store वर्ज़न में पेज के वीडियो शामिल नहीं हैं।',
+  "The browser extension can't talk to the Microsoft Store version yet; use the installer from fuselane.app for it.":
+    'ब्राउज़र एक्सटेंशन अभी Microsoft Store वर्ज़न से बात नहीं कर सकता; इसके लिए fuselane.app का इंस्टॉलर इस्तेमाल करें।',
   'Browser extension': 'ब्राउज़र एक्सटेंशन',
   "The browser extension can't talk to the Flatpak version yet; use the .deb or AppImage for it.":
     'ब्राउज़र एक्सटेंशन अभी Flatpak वर्ज़न से बात नहीं कर सकता; इसके लिए .deb या AppImage इस्तेमाल करें।',

@@ -229,6 +229,9 @@ export function createDemoBackend(params: URLSearchParams): Backend {
   const noKeychain = params.get('nokeychain') === '1'
   // ?flatpak=1: the app as a Flatpak (no in-app updates, no sleep or shut down, no extension).
   const flatpak = params.get('flatpak') === '1'
+  // ?store=1: the app from the Microsoft Store (no in-app updates, no videos from pages,
+  // no start at login, no extension).
+  const msStore = params.get('store') === '1'
   let allowances: AllowanceView[] = NETWORKS.filter((n) => n.usable).map((n) => ({
     name: n.name,
     allowance: n.name === 'en7' && params.get('allowance') === 'reached' ? 5 * 1024 ** 3 : null,
@@ -771,6 +774,7 @@ export function createDemoBackend(params: URLSearchParams): Backend {
       defaultDir: '~/Downloads',
       updatedFrom: params.get('updated'),
       flatpak,
+      store: msStore,
     }),
     openReleaseNotes: async () => {},
     openMaker: async () => void opened.push('maker'),
@@ -948,7 +952,15 @@ export function createDemoBackend(params: URLSearchParams): Backend {
       listener?.({ type: 'whenDoneCancelled' })
     },
     windowPrefs: async () => ({ ...windowPrefs }),
-    setStartAtLogin: async (on) => (windowPrefs.startAtLogin = on),
+    setStartAtLogin: async (on) => {
+      if (msStore)
+        throw err(
+          'autostart-store',
+          "The Microsoft Store version can't start at login yet.",
+          'Open Fuselane yourself, or use the installer from fuselane.app for this.',
+        )
+      return (windowPrefs.startAtLogin = on)
+    },
     setCloseToTray: async (on) => (windowPrefs.closeToTray = on),
     setWatchClipboard: async (on) => (windowPrefs.watchClipboard = on),
     maxRunning: async () => maxRunning,
@@ -1009,11 +1021,20 @@ export function createDemoBackend(params: URLSearchParams): Backend {
       }
       emitJobs()
     },
-    mediaTools: async () => ({
-      ytDlp: params.get('ytdlp') && !toolsFetched ? null : '/opt/homebrew/bin/yt-dlp',
-      ffmpeg: '/opt/homebrew/bin/ffmpeg',
-    }),
+    mediaTools: async () =>
+      msStore
+        ? { ytDlp: null, ffmpeg: null }
+        : {
+            ytDlp: params.get('ytdlp') && !toolsFetched ? null : '/opt/homebrew/bin/yt-dlp',
+            ffmpeg: '/opt/homebrew/bin/ffmpeg',
+          },
     mediaInfo: async (url) => {
+      if (msStore)
+        throw err(
+          'videos-store',
+          "The Microsoft Store version doesn't include videos from pages.",
+          'The installer from fuselane.app does.',
+        )
       // ?mediaDelay=ms: yt-dlp taking its time, to see the loader.
       await new Promise((r) => setTimeout(r, Number(params.get('mediaDelay') ?? 300)))
       // ?ytdlp=0: no yt-dlp yet, so Fuselane fetches its helpers first (helpers.rs);
@@ -1257,6 +1278,12 @@ export function createDemoBackend(params: URLSearchParams): Backend {
     },
     pickFolder: async () => (params.get('pick') === 'cancel' ? null : '/Users/demo/Movies'),
     checkUpdate: async () => {
+      if (msStore)
+        throw err(
+          'update-store',
+          'Updates come through the Microsoft Store.',
+          'Open the Microsoft Store, go to Library and update Fuselane there.',
+        )
       if (flatpak)
         throw err(
           'update-flatpak',

@@ -17,6 +17,17 @@ use super::NetPref;
 /// easy to find (and remove) in Keychain Access, Credential Manager or Seahorse.
 pub const SERVICE: &str = "app.fuselane.Fuselane";
 
+/// The Microsoft Store copy's own service name. Credential Manager is not
+/// virtualised for a package, so with the installer's copy on the same PC both
+/// would write `proxy:<network>` under one name, and saving or removing a
+/// password in one would change the other's.
+pub const STORE_SERVICE: &str = "app.fuselane.Fuselane.Store";
+
+/// The service name for this copy.
+pub fn service_name(packaged: bool) -> &'static str {
+    if packaged { STORE_SERVICE } else { SERVICE }
+}
+
 /// Where a saved proxy password is kept.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -54,7 +65,7 @@ pub struct OsKeychain;
 
 impl OsKeychain {
     fn entry(account: &str) -> Result<keyring::Entry, SecretError> {
-        keyring::Entry::new(SERVICE, account).map_err(reason)
+        keyring::Entry::new(service_name(crate::store::active()), account).map_err(reason)
     }
 }
 
@@ -518,6 +529,20 @@ mod tests {
         os.delete(&key).unwrap();
         assert_eq!(os.get(&key).unwrap(), None);
         os.delete(&key).unwrap();
+    }
+
+    /// Credential Manager isn't virtualised for a package: the Store copy must not
+    /// write the installer's entries.
+    #[test]
+    fn the_store_copy_keeps_its_passwords_under_its_own_service_name() {
+        assert_eq!(service_name(false), SERVICE);
+        assert_eq!(
+            service_name(false),
+            "app.fuselane.Fuselane",
+            "unchanged for everyone else"
+        );
+        assert_ne!(service_name(true), service_name(false));
+        assert_eq!(service_name(true), STORE_SERVICE);
     }
 
     #[test]

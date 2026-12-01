@@ -247,6 +247,12 @@ export function BrowsersView() {
             "The browser extension can't talk to the Flatpak version yet; use the .deb or AppImage for it.",
           )}
         </p>
+      ) : info?.store ? (
+        <p className="muted" data-testid="extension-store">
+          {t(
+            "The browser extension can't talk to the Microsoft Store version yet; use the installer from fuselane.app for it.",
+          )}
+        </p>
       ) : (
         <>
           <BrowserList />
@@ -277,12 +283,12 @@ export function ExtensionNudge() {
   })
 
   useEffect(() => {
-    if (!backend || dismissed || info?.flatpak) return
+    if (!backend || dismissed || info?.flatpak || info?.store) return
     void backend
       .extensionBrowsers()
       .then(setList)
       .catch(() => setList([]))
-  }, [backend, dismissed, info?.flatpak])
+  }, [backend, dismissed, info?.flatpak, info?.store])
 
   if (dismissed || !list || list.some((b) => b.extension === 'on')) return null
   const target = list.find((b) => b.extension === 'missing') ?? list[0]

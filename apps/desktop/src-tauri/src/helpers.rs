@@ -19,6 +19,12 @@
 //! managed copy updates itself with `yt-dlp -U` (its own checked updater) when
 //! a page fails to read, at most once an hour (see `media_jobs`).
 //!
+//! The Microsoft Store copy (`store.rs`) uses none of this: a Store app may not
+//! download programs to run, so every helper is off there. Nothing is fetched,
+//! none is found (not even one the person installed), and none is run. (The
+//! Store copy has a data folder of its own, so no `tools` folder of the
+//! installer's copy is ever in it; the checks below don't rely on that.)
+//!
 //! Licences: yt-dlp is Unlicense, deno MIT, ffmpeg GPL (these static builds
 //! include x264 and LAME). Fuselane doesn't ship them; each person's computer
 //! fetches them from the project's own release. See NOTICE.
@@ -268,6 +274,10 @@ pub enum HelperError {
     /// or a CPU it doesn't support).
     #[error("it won't run on this computer ({0})")]
     WontRun(String),
+    /// This copy of Fuselane doesn't run helper programs (the Microsoft Store
+    /// copy, `store.rs`): nothing was fetched.
+    #[error("this version of Fuselane doesn't run helper programs")]
+    NotAllowed,
 }
 
 /// What the download hands back: its bytes so far and total (if known).
@@ -330,6 +340,9 @@ pub struct Helpers {
     /// Shared with the downloads' progress callbacks.
     shared: Arc<Shared>,
     last_update: Mutex<Option<Instant>>,
+    /// Running from the Microsoft Store package: no helper is fetched, found or
+    /// run (`store.rs`). Tests set it; the app reads it from the package.
+    packaged: bool,
 }
 
 /// Bytes so far per tool being fetched, and who to tell.
@@ -390,7 +403,19 @@ impl Helpers {
                 .collect(),
             shared: Arc::default(),
             last_update: Mutex::default(),
+            packaged: crate::store::active(),
         }
+    }
+
+    /// Whether this is the Microsoft Store copy, where no helper is used.
+    pub fn packaged(&self) -> bool {
+        self.packaged
+    }
+
+    #[cfg(test)]
+    pub fn with_packaged(mut self, packaged: bool) -> Helpers {
+        self.packaged = packaged;
+        self
     }
 
     /// Helpers in `<home>/tools`, fetched over every network by the engine.
@@ -416,22 +441,31 @@ impl Helpers {
 
     /// Fuselane's own copy, if it has one.
     pub fn managed(&self, tool: Tool) -> Option<PathBuf> {
+        if !crate::store::runs_helpers(self.packaged) {
+            return None; // nothing in the tools folder is used either
+        }
         let p = self.dir.join(tool.file_name());
         p.is_file().then_some(p)
     }
 
     /// The copy to use now: Fuselane's own, else one the person installed.
     pub fn locate(&self, tool: Tool) -> Option<PathBuf> {
+        if !crate::store::runs_helpers(self.packaged) {
+            return None; // not Fuselane's own, and not one the person installed
+        }
         self.managed(tool).or_else(|| (self.find)(tool.name()))
     }
 
     /// Whether Fuselane can fetch `tool` on this computer.
     pub fn can_fetch(&self, tool: Tool) -> bool {
-        (self.sources)(tool).is_some()
+        crate::store::runs_helpers(self.packaged) && (self.sources)(tool).is_some()
     }
 
     /// Fetches Fuselane's own copy of `tool` (once, however many ask at once).
     pub async fn install(&self, tool: Tool) -> Result<PathBuf, HelperError> {
+        if !crate::store::runs_helpers(self.packaged) {
+            return Err(HelperError::NotAllowed);
+        }
         let _turn = self.turns[&tool].lock().await;
         if let Some(p) = self.managed(tool) {
             return Ok(p); // fetched while this ask waited its turn
@@ -497,6 +531,9 @@ impl Helpers {
     /// reading them). True when it changed. At most once an hour; a copy the
     /// person installed is theirs to update.
     pub async fn update_yt_dlp(&self) -> bool {
+        if !crate::store::runs_helpers(self.packaged) {
+            return false;
+        }
         let Some(yt) = self.managed(Tool::YtDlp) else {
             return false;
         };
@@ -884,6 +921,53 @@ pub(crate) mod tests {
         assert!(h.locate(Tool::YtDlp).is_some());
         assert!(!h.can_fetch(Tool::YtDlp));
         assert_eq!(h.install(Tool::Deno).await, Err(HelperError::NoBuild));
+    }
+
+    /// The Microsoft Store copy (store.rs): nothing is fetched, found or run,
+    /// not even a program the person installed or one left in the data folder.
+    #[tokio::test]
+    async fn in_the_store_copy_no_helper_is_fetched_found_or_updated() {
+        let tools = tempfile::tempdir().unwrap();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asked.clone();
+        let fetch: Fetch = Arc::new(move |_| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async { Err("must not be asked".to_string()) })
+        });
+        // Programs already in the tools folder, and programs on the PATH: both
+        // would be used outside the Store copy.
+        for tool in Tool::ALL {
+            std::fs::write(tools.path().join(tool.file_name()), b"old").unwrap();
+        }
+        let theirs = tools.path().join("on-the-path");
+        let on_path: Finder = Arc::new(move |_| Some(theirs.clone()));
+        let h = Helpers::new(tools.path().to_path_buf(), fetch)
+            .with_table(
+                Arc::new(|t| source_for(t, "windows", "x86_64")),
+                on_path.clone(),
+            )
+            .with_packaged(true);
+        assert!(h.packaged());
+        for tool in Tool::ALL {
+            assert_eq!(h.managed(tool), None, "{tool:?}");
+            assert_eq!(h.locate(tool), None, "{tool:?}");
+            assert!(!h.can_fetch(tool), "{tool:?}");
+            assert_eq!(h.install(tool).await, Err(HelperError::NotAllowed));
+        }
+        assert!(!h.update_yt_dlp().await);
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+        // The same setup outside the Store copy finds both, so the checks above
+        // are about the flag and nothing else.
+        let h = h.with_packaged(false);
+        assert!(h.managed(Tool::YtDlp).is_some());
+        assert!(h.can_fetch(Tool::YtDlp));
+        let empty = tempfile::tempdir().unwrap();
+        let h = Helpers::new(
+            empty.path().to_path_buf(),
+            Arc::new(|_| Box::pin(async { Err(String::new()) })),
+        )
+        .with_table(Arc::new(|_| None), on_path);
+        assert!(h.locate(Tool::Deno).is_some());
     }
 
     #[cfg(unix)]

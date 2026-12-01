@@ -366,6 +366,11 @@ export interface AppInfo {
   updatedFrom: string | null
   /** Running as a Flatpak: Flathub updates it, and the browser extension can't reach it. */
   flatpak: boolean
+  /**
+   * Running from the Microsoft Store package: the Store updates it, and it has no videos
+   * from pages, no start at login and no browser extension (store.rs).
+   */
+  store: boolean
 }
 
 /** One browser on the Browser extension page. */

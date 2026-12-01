@@ -707,6 +707,17 @@ export const hiBackend: Readonly<Record<string, string>> = {
     'Fuselane पता नहीं लगा सका कि वह कहां इंस्टॉल है, इसलिए ब्राउज़र उसे नहीं ढूंढ सकते।',
   'Fuselane is running from the disk image or a temporary copy. Drag it into Applications and open it from there so browsers can find it.':
     'Fuselane डिस्क इमेज या किसी अस्थायी कॉपी से चल रहा है। इसे Applications में खींचें और वहीं से खोलें, ताकि ब्राउज़र इसे ढूंढ सकें।',
+  // ==== Microsoft Store (store.rs) ====
+  'Updates come through the Microsoft Store.': 'अपडेट Microsoft Store से आते हैं।',
+  'Open the Microsoft Store, go to Library and update Fuselane there.':
+    'Microsoft Store खोलें, लाइब्रेरी में जाएं और Fuselane को वहीं अपडेट करें।',
+  "The Microsoft Store version doesn't include videos from pages.":
+    'Microsoft Store वर्ज़न में पेज के वीडियो शामिल नहीं हैं।',
+  'The installer from fuselane.app does.': 'fuselane.app का इंस्टॉलर इन्हें शामिल करता है।',
+  "The Microsoft Store version can't start at login yet.":
+    'Microsoft Store वर्ज़न अभी लॉगिन पर शुरू नहीं हो सकता।',
+  'Open Fuselane yourself, or use the installer from fuselane.app for this.':
+    'Fuselane खुद खोलें, या इसके लिए fuselane.app का इंस्टॉलर इस्तेमाल करें।',
   // ==== Flatpak ====
   'Updates come through your software centre (Flatpak).':
     'अपडेट आपके सॉफ़्टवेयर सेंटर (Flatpak) से आते हैं।',

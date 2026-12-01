@@ -142,8 +142,9 @@ export function Welcome() {
 
   const usable = networks.filter((n) => n.usable)
   const run = check?.running ? check.current : started ? (check?.history[0] ?? null) : null
-  // The Flatpak can't talk to the extension yet, so it skips that step.
-  const STEPS = info?.flatpak ? ALL_STEPS.filter((s) => s !== 'browser') : ALL_STEPS
+  // The Flatpak and the Microsoft Store copy can't talk to the extension yet, so they
+  // skip that step.
+  const STEPS = info?.flatpak || info?.store ? ALL_STEPS.filter((s) => s !== 'browser') : ALL_STEPS
   const index = STEPS.indexOf(step)
   const next = () => setStep(STEPS[Math.min(index + 1, STEPS.length - 1)]!)
 
@@ -298,9 +299,13 @@ export function Welcome() {
                       ? t(
                           "The browser extension can't talk to the Flatpak version yet; use the .deb or AppImage for it.",
                         )
-                      : tr('{extension} hands big downloads to Fuselane by itself.', {
-                          extension: <b>{t('The browser extension')}</b>,
-                        })}
+                      : info?.store
+                        ? t(
+                            "The browser extension can't talk to the Microsoft Store version yet; use the installer from fuselane.app for it.",
+                          )
+                        : tr('{extension} hands big downloads to Fuselane by itself.', {
+                            extension: <b>{t('The browser extension')}</b>,
+                          })}
                   </span>
                 </li>
                 <li>

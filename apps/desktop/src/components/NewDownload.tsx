@@ -103,6 +103,8 @@ export function NewDownload() {
   // The page whose lookup failed, for Try again.
   const lastLook = useRef<string | null>(null)
   const toolSetup = useApp((s) => s.toolSetup)
+  // The Microsoft Store copy has no videos from pages (store.rs): the link is only a link.
+  const noVideos = useApp((s) => s.info?.store ?? false)
   const [lastVideo, setLastVideo] = useState<{ url: string; info: MediaInfo } | null>(null)
   const [chosen, setChosen] = useState<Set<number>>(new Set())
   const [finding, setFinding] = useState(false)
@@ -244,7 +246,8 @@ export function NewDownload() {
   useEffect(() => {
     if (!open) return
     // Whatever was showing belongs to the previous hand-off.
-    if (!draft.startsWith(VIDEO_DRAFT) && (draftTorrent || draft)) {
+    // (In the Store copy a video draft is a plain link, so it clears them too.)
+    if ((!draft.startsWith(VIDEO_DRAFT) || noVideos) && (draftTorrent || draft)) {
       lookup.current++
       setMedia(null)
       setVideoLook(null)
@@ -258,7 +261,7 @@ export function NewDownload() {
       const link = draft.slice(VIDEO_DRAFT.length)
       setListing(null)
       setUrl(link)
-      void getVideo(link)
+      if (!noVideos) void getVideo(link)
     } else if (draft && isTorrentPath(draft)) {
       setListing(null)
       void inspect((b) => b.inspectTorrentFile(draft, dir.trim() || null))
@@ -869,7 +872,11 @@ export function NewDownload() {
                 >
                   {pageBusy ? t('Reading the page…') : t('Find files on this page')}
                 </button>
-                {lastVideo?.url === url.trim() ? (
+                {noVideos ? (
+                  <p className="muted find-files" data-testid="videos-store">
+                    {t("The Microsoft Store version doesn't include videos from pages.")}
+                  </p>
+                ) : lastVideo?.url === url.trim() ? (
                   <button type="button" className="link-btn find-files" onClick={backToVideo}>
                     {t('Back to video qualities')}
                   </button>

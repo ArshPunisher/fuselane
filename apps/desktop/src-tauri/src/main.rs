@@ -29,6 +29,7 @@ mod selftest;
 mod sends;
 mod service;
 mod startup;
+mod store;
 mod stream;
 mod tether_kit;
 mod torrents;
@@ -66,6 +67,9 @@ struct AppInfo {
     updated_from: Option<String>,
     /// Running as a Flatpak: no in-app updates, no browser extension (flatpak.rs).
     flatpak: bool,
+    /// Running from the Microsoft Store package: no in-app updates, no videos
+    /// from pages, no start at login, no browser extension (store.rs).
+    store: bool,
 }
 
 #[tauri::command]
@@ -75,7 +79,14 @@ fn app_info(svc: State<'_>) -> AppInfo {
         default_dir: svc.default_dir().to_string_lossy().into_owned(),
         updated_from: svc.updated_from().map(str::to_string),
         flatpak: flatpak::active(),
+        store: store::active(),
     }
+}
+
+/// Why this copy doesn't update itself: Flathub updates a Flatpak, and the
+/// Microsoft Store updates its package. None for every other install.
+fn updates_refused() -> Option<UiError> {
+    flatpak::updates_error(flatpak::id()).or_else(|| store::updates_error(store::active()))
 }
 
 /// Which helpers for video pages are installed (yt-dlp, ffmpeg).
@@ -324,6 +335,9 @@ fn window_prefs(app: tauri::AppHandle, svc: State<'_>) -> WindowPrefs {
         // it last granted is remembered instead.
         start_at_login: if flatpak::active() {
             svc.portal_autostart()
+        } else if store::autostart_error(store::active()).is_some() {
+            // The Store copy never starts at login (store.rs); its Run key would be private.
+            false
         } else {
             app.autolaunch().is_enabled().unwrap_or(false)
         },
@@ -390,6 +404,11 @@ async fn set_start_at_login(
     on: bool,
 ) -> Result<bool, UiError> {
     use tauri_plugin_autostart::ManagerExt;
+    // The plugin's Run key would be private to the Microsoft Store package, so
+    // Windows would never read it: refused rather than a switch that does nothing.
+    if let Some(e) = store::autostart_error(store::active()) {
+        return Err(e);
+    }
     // A Flatpak's own autostart entry would be written inside the sandbox, where the
     // desktop never looks; the Background portal writes it on the host.
     #[cfg(target_os = "linux")]
@@ -721,8 +740,9 @@ struct UpdateInfo {
 #[tauri::command]
 async fn check_update(app: tauri::AppHandle) -> Result<Option<UpdateInfo>, UiError> {
     use tauri_plugin_updater::UpdaterExt;
-    // Flathub updates a Flatpak; the window doesn't ask, and this says why if it does.
-    if let Some(e) = flatpak::updates_error(flatpak::id()) {
+    // Flathub updates a Flatpak and the Microsoft Store its package; the window
+    // doesn't ask, and this says why if it does.
+    if let Some(e) = updates_refused() {
         return Err(e);
     }
     let updater = app
@@ -759,6 +779,10 @@ async fn check_update(app: tauri::AppHandle) -> Result<Option<UpdateInfo>, UiErr
 /// built-in key), after pausing downloads so their progress is saved, then restarts.
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle, svc: State<'_>) -> Result<(), UiError> {
+    // Before the update is claimed, so a refused install leaves no "failed" state.
+    if let Some(e) = updates_refused() {
+        return Err(e);
+    }
     if !begin_update() {
         return Err(ui_error(
             "update-busy",
@@ -843,6 +867,11 @@ impl api_bridge::UpdateCtl for AppUpdates {
     }
 
     fn install(&self) -> Result<(), String> {
+        // The Microsoft Store copy refuses at once (`fuselane update` says why);
+        // a Flatpak still fails later in the background, as before.
+        if let Some(e) = store::updates_error(store::active()) {
+            return Err(e.message);
+        }
         // Already running (asked twice, or from the window's banner): the caller
         // follows that one's progress.
         if begin_update() {
@@ -883,8 +912,9 @@ where
     Fut: std::future::Future<Output = ()>,
 {
     use tauri_plugin_updater::UpdaterExt;
-    // The app's files are read-only in a Flatpak, and the feed offers the AppImage.
-    if let Some(e) = flatpak::updates_error(flatpak::id()) {
+    // The app's files are read-only in a Flatpak, and the feed offers the AppImage;
+    // the Microsoft Store updates its own package.
+    if let Some(e) = updates_refused() {
         return Err(e);
     }
     let fail = |e: &dyn std::fmt::Display| {
@@ -2000,6 +2030,10 @@ fn register_browser_host() {
     if !flatpak::registers_browsers(flatpak::id()) {
         return;
     }
+    // A package's HKCU writes are private to it: browsers would never see them.
+    if !store::registers_browsers(store::active()) {
+        return;
+    }
     let (Ok(current), Ok(home)) = (std::env::current_exe(), fuselane_core::home::home()) else {
         return;
     };
@@ -2016,6 +2050,21 @@ fn register_browser_host() {
     }
 }
 
+/// The Microsoft Store copy keeps its own identity when the installer's copy is on
+/// the same PC too (store.rs, `Apart`): another Tauri identifier (so its
+/// single-instance mutex, window-state folder and notification id are its own) and
+/// another web view profile folder. Every other build is left exactly as it is.
+fn apart_from_installer(context: &mut tauri::Context<tauri::Wry>) {
+    let Some(apart) = store::apart(store::active()) else {
+        return;
+    };
+    let config = context.config_mut();
+    config.identifier = apart.identifier.to_string();
+    for window in &mut config.app.windows {
+        window.data_directory = Some(std::path::PathBuf::from(apart.webview_dir));
+    }
+}
+
 fn main() {
     // Started by a browser for the extension: relay its messages, never open a window.
     let args: Vec<String> = std::env::args().collect();
@@ -2029,6 +2078,17 @@ fn main() {
     // Crash reports and the problem log live next to the database (no service).
     if let Ok(home) = fuselane_core::home::home() {
         reports::init(home);
+    }
+    // Package detection fails open (an installed copy). If Windows gave an answer other
+    // than "package" or "no package", say so once, with its number.
+    if let Some(code) = fuselane_storage::package::unexpected_code() {
+        reports::log(&format!(
+            "couldn't tell whether this runs from a package (GetCurrentPackageFullName answered {code}); treated as not packaged"
+        ));
+    }
+    // The Microsoft Store copy says what it is in its log (read by the package test).
+    if let Some(line) = store::startup_line(store::active()) {
+        reports::log(&line);
     }
     // Headless checks for the release workflow (L-75); never opens a window.
     if std::env::args().any(|a| a == "--self-test") {
@@ -2060,7 +2120,8 @@ fn main() {
         eprintln!("fuselane: couldn't raise the open-files limit; carrying on");
     }
     // Made once: the macro embeds the bundle's Info.plist, which can't be done twice.
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
+    apart_from_installer(&mut context);
     // Only one Fuselane runs the download list: a second launch must not open it
     // (that ran crash recovery and paused the running Fuselane's downloads).
     let _instance = match fuselane_core::home::home().map(|h| instance::claim(&h)) {
@@ -2373,7 +2434,9 @@ fn main() {
                     let Ok(home) = fuselane_core::home::home() else {
                         return;
                     };
-                    let endpoint = fuselane_api::client::endpoint(&home);
+                    // The Store copy's pipe has its own name (the installer's copy, the
+                    // CLI and the extension's helper keep the usual one).
+                    let endpoint = fuselane_api::client::endpoint_for(&home, store::active());
                     let bridge = Arc::new(api_bridge::ApiBridge {
                         svc,
                         updates: Some(updates),

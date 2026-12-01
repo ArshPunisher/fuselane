@@ -295,7 +295,7 @@ impl TetherKit {
 /// Plain words for a setup that didn't finish.
 pub fn setup_error(e: &HelperError) -> UiError {
     match e {
-        HelperError::NoBuild => UiError::new_public(
+        HelperError::NoBuild | HelperError::NotAllowed => UiError::new_public(
             "tetherkit-no-build",
             "TetherKit has no build for this Mac. It needs a Mac with Apple silicon and macOS 14 or later.",
             Some(
