@@ -142,3 +142,6 @@ jobs:
       - name: macOS install script against good and hostile releases
         if: runner.os == 'macOS'
         run: sh packaging/macos/test-install.sh
+      - name: Linux install script against good and hostile releases
+        if: runner.os == 'Linux'
+        run: sh packaging/linux/test-install.sh

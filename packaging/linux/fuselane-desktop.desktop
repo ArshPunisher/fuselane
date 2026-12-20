@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Fuselane
+GenericName=Download Manager
+Comment=Download over every network at once
+Exec="@EXEC@" %U
+Icon=fuselane-desktop
+Terminal=false
+StartupNotify=true
+StartupWMClass=fuselane-desktop
+Categories=Network;FileTransfer;
+Keywords=download;downloader;torrent;magnet;
+MimeType=application/x-bittorrent;x-scheme-handler/magnet;x-scheme-handler/fuselane;

@@ -8,7 +8,7 @@ Please report problems with **Settings → Report a problem**, or at https://git
 |---|---|
 | macOS 13.3+ (Apple silicon and Intel) | `Fuselane_<version>_macos-universal.dmg`, or run the install script below |
 | Windows 10/11 (x64) | `Fuselane_<version>_windows-x64-setup.exe` |
-| Linux x64 | `.AppImage`, `.deb` or `.rpm` ending in `linux-x64` |
+| Linux x64 | Run the install script below, or the `.deb` / `.rpm` ending in `linux-x64`. Portable: `.AppImage` |
 | Linux arm64 | `.deb` or `.rpm` ending in `linux-arm64` |
 | Command line | `fuselane-cli_<version>_<system>` |
 
@@ -16,6 +16,12 @@ Please report problems with **Settings → Report a problem**, or at https://git
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ArshPunisher/fuselane/main/packaging/macos/install.sh | sh
+```
+
+**Linux:** the install script adds Fuselane to your apps menu (on x64 with no password, and the app then updates itself):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ArshPunisher/fuselane/main/packaging/linux/install.sh | sh
 ```
 
 **Windows:** until code signing is approved, SmartScreen may say "Windows protected your PC". Choose **More info → Run anyway**.

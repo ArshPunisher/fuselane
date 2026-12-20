@@ -97,9 +97,17 @@ Also: videos from web pages (Fuselane fetches [yt-dlp](https://github.com/yt-dlp
 |---|---|
 | **macOS** 13.3+ | `brew install --cask arshpunisher/tap/fuselane`, or the `.dmg` from [Releases](https://github.com/ArshPunisher/fuselane/releases) |
 | **Windows** 10 / 11 (x64) | `Fuselane_<version>_windows-x64-setup.exe` from [Releases](https://github.com/ArshPunisher/fuselane/releases) |
-| **Linux** x64 / arm64 | `.AppImage` (x64), `.deb` or `.rpm` from [Releases](https://github.com/ArshPunisher/fuselane/releases) |
+| **Linux** x64 / arm64 | The one-line install below, or the `.deb` / `.rpm` from [Releases](https://github.com/ArshPunisher/fuselane/releases). Portable: `.AppImage` (x64) |
 | **Command line** | `fuselane-cli_<version>_<system>` from [Releases](https://github.com/ArshPunisher/fuselane/releases). `fuselane update` updates the app |
 | **Browser** | [Chrome Web Store](https://chromewebstore.google.com/detail/nggljghjikdkigiekdciocigdnnhponl) (also Brave) and [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/aeacngcllkfecpfoclekcfhpokjhijgc) |
+
+**Linux, in one line** (adds Fuselane to your apps menu; on x64 it needs no password):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ArshPunisher/fuselane/main/packaging/linux/install.sh | sh
+```
+
+To remove it, put `sh -s -- --uninstall` in place of `sh`. Your downloads and settings stay.
 
 <details>
 <summary>macOS install script</summary>

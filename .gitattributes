@@ -1,1 +1,3 @@
 apps/desktop/src-tauri/src/update_fixtures/* binary
+# Run by sh, and embedded in the app: the same bytes on every system.
+packaging/linux/* text eol=lf
