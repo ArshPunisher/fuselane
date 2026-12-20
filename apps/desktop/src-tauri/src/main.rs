@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api_bridge;
+mod app_menu;
 mod automation;
 mod battery;
 mod browser_open;
@@ -166,6 +167,37 @@ fn netcheck_report(app: tauri::AppHandle, svc: State<'_>) -> Result<String, UiEr
 #[tauri::command]
 fn unseen_crash() -> Option<String> {
     reports::unseen_crash()
+}
+
+/// Whether to offer adding this AppImage to the apps menu (app_menu.rs).
+#[tauri::command]
+async fn app_menu_offered(svc: State<'_>) -> Result<bool, UiError> {
+    Ok(app_menu::offered(&svc))
+}
+
+/// Adds it, then points the browsers at the installed copy: the downloaded file they
+/// know may be deleted next.
+#[tauri::command]
+async fn app_menu_add() -> Result<(), UiError> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let app = app_menu::install()?;
+        if let Ok(home) = fuselane_core::home::home() {
+            register_browsers_with(&app, &home);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| {
+        ui_error(
+            "app-menu",
+            format!("Fuselane couldn't be added to your apps: {e}"),
+        )
+    })?
+}
+
+#[tauri::command]
+fn app_menu_dismiss(svc: State<'_>) -> Result<(), UiError> {
+    app_menu::dismiss(&svc)
 }
 
 /// Opens a GitHub issue filled in with the diagnostics (and a crash report, if
@@ -2038,7 +2070,13 @@ fn register_browser_host() {
         return;
     };
     let exe = hosts::host_exe(current, std::env::var_os("APPIMAGE").map(Into::into));
-    match hosts::register(&exe, &home) {
+    register_browsers_with(&exe, &home);
+}
+
+/// Points every installed browser at the app at `exe`.
+fn register_browsers_with(exe: &std::path::Path, home: &std::path::Path) {
+    use fuselane_api::hosts;
+    match hosts::register(exe, home) {
         Err(problem) => eprintln!("fuselane: browser extension: {problem}"),
         Ok(outcomes) => {
             for (browser, outcome) in outcomes {
@@ -2519,6 +2557,9 @@ fn main() {
             unfocus,
             already_have,
             unseen_crash,
+            app_menu_offered,
+            app_menu_add,
+            app_menu_dismiss,
             netcheck_state,
             usage_history,
             media_tools,

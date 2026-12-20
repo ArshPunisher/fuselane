@@ -1826,6 +1826,18 @@ export function createDemoBackend(params: URLSearchParams): Backend {
       demoStop()
     },
     netCheckReport: async () => '/Users/demo/Downloads/Fuselane network report.html',
+    // appmenu=1: an AppImage that isn't in the apps menu; appmenu=fail can't be added.
+    appMenuOffered: async () => params.has('appmenu'),
+    appMenuAdd: async () => {
+      await new Promise((r) => setTimeout(r, 300))
+      if (params.get('appmenu') === 'fail')
+        throw err(
+          'app-menu',
+          "Fuselane can't find the AppImage it was started from.",
+          'If you moved or renamed the file, open it again, then try again.',
+        )
+    },
+    appMenuDismiss: async () => {},
     // crash=1 shows the banner offered after a crash.
     unseenCrash: async () =>
       params.get('crash') === '1'

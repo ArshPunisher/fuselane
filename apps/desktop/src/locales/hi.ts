@@ -227,6 +227,11 @@ export const hi: Readonly<Record<string, string>> = {
   "Fuselane closed unexpectedly last time. Sending a report helps fix it; you see everything it says before it's sent.":
     'पिछली बार Fuselane अचानक बंद हो गया था। रिपोर्ट भेजने से इसे ठीक करने में मदद मिलती है; भेजने से पहले आप उसमें लिखा सब कुछ देख सकते हैं।',
   'Report it': 'रिपोर्ट भेजें',
+  'Add Fuselane to your apps menu, so you can open it like any other app?':
+    'Fuselane को अपने ऐप्स मेन्यू में जोड़ें, ताकि इसे किसी भी दूसरे ऐप की तरह खोल सकें?',
+  'Add to apps': 'ऐप्स में जोड़ें',
+  'Fuselane is in your apps menu. Open it from there next time; you can delete the file you downloaded.':
+    'Fuselane आपके ऐप्स मेन्यू में है। अगली बार इसे वहीं से खोलें; डाउनलोड की हुई फ़ाइल आप हटा सकते हैं।',
   'All downloads finished. Your computer goes to sleep in {n} second.':
     'सभी डाउनलोड पूरे हुए। आपका कंप्यूटर {n} सेकंड में स्लीप हो जाएगा।',
   'All downloads finished. Your computer goes to sleep in {n} seconds.':

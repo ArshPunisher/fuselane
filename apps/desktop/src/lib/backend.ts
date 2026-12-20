@@ -187,6 +187,11 @@ export interface Backend {
   netCheckCancel(): Promise<void>
   /** Writes the report for an internet provider, opens it, returns its path. */
   netCheckReport(): Promise<string>
+  /** An AppImage that isn't in the apps menu yet, and wasn't told to stay out of it. */
+  appMenuOffered(): Promise<boolean>
+  /** Installs this AppImage for the person: a copy, a menu entry and icons. */
+  appMenuAdd(): Promise<void>
+  appMenuDismiss(): Promise<void>
   /** A crash report from last time, offered once; null when there was none. */
   unseenCrash(): Promise<string | null>
   /** Opens a filled-in GitHub issue for the person to read and submit. */
@@ -397,6 +402,9 @@ async function tauriBackend(): Promise<Backend> {
     checkNetworkProxy: (name) => call('check_network_proxy', { name }),
     diagnostics: () => call('diagnostics'),
     unseenCrash: () => call('unseen_crash'),
+    appMenuOffered: () => call('app_menu_offered'),
+    appMenuAdd: () => call('app_menu_add'),
+    appMenuDismiss: () => call('app_menu_dismiss'),
     netCheckState: () => call('netcheck_state'),
     usageHistory: () => call('usage_history'),
     welcomeSeen: () => call('welcome_seen'),

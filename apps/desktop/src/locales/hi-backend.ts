@@ -718,6 +718,12 @@ export const hiBackend: Readonly<Record<string, string>> = {
     'Microsoft Store वर्ज़न अभी लॉगिन पर शुरू नहीं हो सकता।',
   'Open Fuselane yourself, or use the installer from fuselane.app for this.':
     'Fuselane खुद खोलें, या इसके लिए fuselane.app का इंस्टॉलर इस्तेमाल करें।',
+  // ==== Apps menu (AppImage) ====
+  "Fuselane couldn't be added to your apps: {e}": 'Fuselane आपके ऐप्स में नहीं जुड़ सका: {e}',
+  "Fuselane can't find the AppImage it was started from.":
+    'Fuselane को वह AppImage नहीं मिल रही जिससे उसे शुरू किया गया था।',
+  'If you moved or renamed the file, open it again, then try again.':
+    'अगर आपने फ़ाइल की जगह या नाम बदला है, तो उसे फिर से खोलें, फिर कोशिश करें।',
   // ==== Flatpak ====
   'Updates come through your software centre (Flatpak).':
     'अपडेट आपके सॉफ़्टवेयर सेंटर (Flatpak) से आते हैं।',

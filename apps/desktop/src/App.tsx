@@ -24,6 +24,7 @@ import { isSendLink } from './lib/sendLink'
 import { Toast } from './components/Toast'
 import { UpdateBanner, UpdatedBanner } from './components/UpdateBanner'
 import { CrashBanner } from './components/CrashBanner'
+import { AppMenuBanner } from './components/AppMenuBanner'
 import { WhenDoneBanner } from './components/WhenDoneBanner'
 import { SlowToggle } from './components/SlowMode'
 import { Welcome } from './components/Welcome'
@@ -404,6 +405,7 @@ export function App() {
           <WhenDoneBanner />
           <UpdateBanner />
           <CrashBanner />
+          <AppMenuBanner />
           {connected && view === 'transfers' && <ExtensionNudge />}
           {page}
         </main>
