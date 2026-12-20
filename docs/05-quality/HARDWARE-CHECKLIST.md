@@ -70,6 +70,8 @@ A good test file for downloads: `https://speed.cloudflare.com/__down?bytes=50000
 ### 5.2 Linux (AppImage, then .deb or .rpm)
 1. Install and start. **Expect:** the window opens; networks appear.
 2. Repeat 5.1 step 2 (the desktop entry registers the magnet and .torrent types).
+3. Open a downloaded AppImage, choose **Add to apps**. **Expect:** Fuselane is in the apps menu with its icon and opens from there after the download is deleted.
+4. Run `packaging/linux/install.sh`, then again with `--uninstall`. **Expect:** the menu entry appears, then goes; the download list stays.
 
 ### 5.3 macOS
 1. Install from the DMG on a Mac that has never run Fuselane. Follow the Open Anyway guide on fuselane.app. **Expect:** the guide matches what macOS shows.

@@ -27,6 +27,13 @@
 
 ## Log
 
+### 2026-12-20, Linux installs like a normal app
+
+- **Done:** `packaging/linux/install.sh` (x64: the AppImage for this user with a menu entry and icons, no password; arm64: the .deb or .rpm through the package manager; `--uninstall`), with `test-install.sh` in CI; a downloaded AppImage offers **Add to apps** in its window (`src/app_menu.rs`, `AppMenuBanner.tsx`, English and Hindi); README, release template, PLATFORMS.md, hardware checklist.
+- **Checked on CachyOS (KDE):** the script against the real v1.2.0 release, and a locally built AppImage: added itself, then opened from the installed copy after the download was deleted.
+- **Not verified:** a real arm64 machine (faked in the tests), Ubuntu and Fedora desktops, the UI tests in WebKit (Playwright's WebKit doesn't run on Arch), start at login and self-update from the installed copy.
+- **Next:** release, so the AppImage has the button; put the command on fuselane.app's download page (the site isn't in this repo).
+
 ### 2026-12-01, Microsoft Store package (MSIX), option A (not committed)
 
 - **Decision (owner):** the Store copy has everything except videos from pages (option A); in the first version it also has no start at login and no browser-extension helper (both need a package-safe route). ADR 0015.

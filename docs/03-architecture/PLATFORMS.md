@@ -55,7 +55,7 @@
 | DNS | systemd-resolved per-link `ResolveHostname`, or hickory pinned |
 | Disk | `fallocate` (fall back to `set_len` on EOPNOTSUPP); sparse by default |
 | Integration | `.desktop` MimeType for magnet/torrent (offered, not default); tray via AppIndicator |
-| Packaging | AppImage (auto-update), deb, rpm (x64 + arm64), Flatpak (`--share=network`, `--filesystem=xdg-download`). Snap skipped (its sandbox limits interface binding). |
+| Packaging | One-line install script (`packaging/linux/install.sh`: x64 puts the AppImage in `~/.local/lib/fuselane` with a menu entry and icons, arm64 uses the .deb or .rpm); a downloaded AppImage offers the same from its window (`src/app_menu.rs`); AppImage (auto-update), deb, rpm (x64 + arm64), Flatpak (`--share=network`, `--filesystem=xdg-download`). Snap skipped (its sandbox limits interface binding). |
 | CI | `ubuntu-22.04` build (oldest glibc); netns network-lab job; tauri-driver e2e with Xvfb (`-noreset`) |
 | Gotchas | WebKitGTK on NVIDIA + Wayland shows blank windows: ship the documented environment-variable workarounds behind a setting; keep the UI light (no heavy blur); AppImage needs FUSE 2 on newer Ubuntu (document it) |
 
